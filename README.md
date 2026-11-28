@@ -433,10 +433,25 @@ border_complete = [60, 200, 90, 255]     # border when a metric is "complete" / 
 tile_bg         = [12, 12, 18, 180]
 text_size = 18       # base font size (else er_overlay.toml)
 scale = 1.0          # HUD scale (else er_overlay.toml)
+# font = "Consolas"            # Windows family name, or a .ttf/.otf/.ttc path
+# font = "fonts/Mantinia.ttf"  # relative to er_overlay.dll (absolute paths OK)
+#                              # omit → Segoe UI; invalid/missing → Segoe UI + warn
+#                              # .ttc uses the first face only
 label_scale = 0.65   # label size relative to text
 value_scale = 1.15   # value size relative to text
 
 default_section = "minimalist"   # optional
+```
+
+Per-tile override (same syntax as `[style].font`; empty/omitted uses the layout font):
+
+```toml
+[[tile]]
+kind = "label"
+label = "TITLE"
+font = "Impact"
+col = 0
+row = 0
 ```
 
 Then either a flat list of tiles:
@@ -471,7 +486,7 @@ label = "RUN"
 
 - `metric`: `metric` (metric id, see [Available metrics](#available-metrics-reference)), `label`, `show_max` (bool, shows `N/total`), `icon` (optional PNG key shown above the text).
 - `item`: `key` (a good key from `goods.toml`). Optional `track_equipped = true` (green border while equipped) and `historic = true` (stay owned after the item leaves the inventory). See [Item tracking modes](#item-tracking-modes) for behavior.
-- `label`: `label` (text), `icon` (optional PNG key — centered icon with text overlaid at the top; ignored when `use_item_icons = false`).
+- `label`: `label` (text; multi-line via `"\n"`, a TOML `"""..."""` string, or Enter in the layout editor), `icon` (optional PNG key — centered icon with text overlaid at the top; ignored when `use_item_icons = false`).
 
 **Validation rules**: `columns > 0`, spans `> 0`, no overlapping tiles *within the same section*, `col + col_span ≤ columns`, unique and non-empty section names, non-empty sections. The file is re-validated on every reload (every 2 s).
 

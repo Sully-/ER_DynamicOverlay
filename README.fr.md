@@ -433,10 +433,25 @@ border_complete = [60, 200, 90, 255]     # bordure quand une métrique est "comp
 tile_bg         = [12, 12, 18, 180]
 text_size = 18       # taille de police de base (sinon er_overlay.toml)
 scale = 1.0          # échelle HUD (sinon er_overlay.toml)
+# font = "Consolas"            # nom de famille Windows, ou chemin .ttf/.otf/.ttc
+# font = "fonts/Mantinia.ttf"  # relatif à er_overlay.dll (chemins absolus OK)
+#                              # absent → Segoe UI ; invalide/introuvable → Segoe UI + warn
+#                              # .ttc : seule la première face est utilisée
 label_scale = 0.65   # taille du label relative au texte
 value_scale = 1.15   # taille de la valeur relative au texte
 
 default_section = "minimalist"   # optionnel
+```
+
+Override par tuile (même syntaxe que `[style].font` ; vide/absent = police du layout) :
+
+```toml
+[[tile]]
+kind = "label"
+label = "TITLE"
+font = "Impact"
+col = 0
+row = 0
 ```
 
 Puis soit une liste plate de tuiles :
@@ -471,7 +486,7 @@ label = "RUN"
 
 - `metric` : `metric` (id de métrique, voir [Métriques disponibles](#métriques-disponibles-référence)), `label`, `show_max` (bool, affiche `N/total`), `icon` (clé PNG optionnelle affichée au-dessus du texte).
 - `item` : `key` (clé de good depuis `goods.toml`). `track_equipped = true` optionnel (bordure verte quand équipé) et `historic = true` optionnel (reste possédé après que l'objet quitte l'inventaire). Voir [Modes de suivi d'un objet](#modes-de-suivi-dun-objet) pour le comportement.
-- `label` : `label` (texte), `icon` (clé PNG optionnelle — icône centrée avec le texte en surimpression en haut, ignorée si `use_item_icons = false`).
+- `label` : `label` (texte ; plusieurs lignes via `"\n"`, une chaîne TOML `"""..."""`, ou Entrée dans l'éditeur de layout), `icon` (clé PNG optionnelle — icône centrée avec le texte en surimpression en haut, ignorée si `use_item_icons = false`).
 
 **Règles de validation** : `columns > 0`, spans `> 0`, aucune tuile superposée *dans une même section*, `col + col_span ≤ columns`, noms de sections uniques et non vides, sections non vides. Le fichier est revalidé à chaque rechargement (toutes les 2 s).
 

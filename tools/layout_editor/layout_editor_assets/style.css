@@ -261,8 +261,99 @@ body {
   border-color: var(--accent);
 }
 
+/* ── Font combobox (filterable) ──────────────────── */
+
+.font-combo {
+  position: relative;
+}
+
+.font-combo__input {
+  padding-right: 2rem;
+}
+
+.font-combo__toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 1.75rem;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 0.7rem;
+  line-height: 1;
+  padding: 0;
+}
+
+.font-combo__toggle:hover {
+  color: var(--text);
+}
+
+.font-combo.is-open .font-combo__input {
+  border-color: var(--accent);
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.font-combo__panel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  z-index: 40;
+  max-height: 220px;
+  overflow: auto;
+  background: var(--surface-2);
+  border: 1px solid var(--accent);
+  border-top: none;
+  border-radius: 0 0 var(--radius) var(--radius);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+}
+
+.font-combo__list {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+}
+
+.font-combo__option {
+  padding: 6px 10px;
+  font-size: 0.85rem;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+}
+
+.font-combo__option:hover,
+.font-combo__option.is-active {
+  background: rgba(60, 130, 246, 0.22);
+}
+
+.font-combo__empty {
+  display: none;
+  margin: 0;
+  padding: 10px;
+}
+
+.font-combo__panel.is-empty .font-combo__empty {
+  display: block;
+}
+
+.font-combo__panel.is-empty .font-combo__list {
+  display: none;
+}
+
 .input-num {
   text-align: center;
+}
+
+.input-label {
+  resize: vertical;
+  min-height: 2.5em;
+  line-height: 1.35;
 }
 
 .field {

@@ -1,6 +1,7 @@
 use er_overlay_common::{LayoutConfig, OverlayConfig, TileDef};
 use imgui::Ui;
 
+use crate::fonts::OverlayFontMap;
 use crate::icon_atlas::IconAtlas;
 use crate::metric_registry::{
     apply_metric_max, metric_is_complete, resolve_metric, resolve_tracked_key,
@@ -11,6 +12,7 @@ use crate::tile_render::{
 };
 use crate::view_model::OverlayViewModel;
 
+#[allow(clippy::too_many_arguments)]
 pub fn render_layout_dashboard(
     ui: &Ui,
     config: &OverlayConfig,
@@ -18,6 +20,7 @@ pub fn render_layout_dashboard(
     tiles: &[TileDef],
     vm: &OverlayViewModel,
     atlas: Option<&IconAtlas>,
+    fonts: &OverlayFontMap,
     window_origin: [f32; 2],
 ) {
     let scale = layout.style.effective_scale(config);
@@ -25,6 +28,8 @@ pub fn render_layout_dashboard(
 
     // Tiles are sorted by (row, col) once at layout load — no per-frame alloc/sort.
     for tile in tiles {
+        let _font_token = fonts.id_for(ui, tile.font()).map(|id| ui.push_font(id));
+
         match tile {
             TileDef::Metric {
                 metric,

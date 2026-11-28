@@ -17,5 +17,8 @@ image = { workspace = true }
 imgui.workspace = true
 tracing.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = ["Win32_System_Registry"] }
+
 [dev-dependencies]
 er_game_state = { workspace = true, features = ["mock"] }

@@ -1,5 +1,6 @@
 mod boss_panel;
 mod checks_panel;
+mod font_resolve;
 mod fonts;
 mod frame_timing;
 mod hud_window;
@@ -13,7 +14,7 @@ mod view_model;
 
 pub use boss_panel::BossPanelState;
 pub use checks_panel::ChecksPanelState;
-pub use fonts::setup_overlay_fonts;
+pub use fonts::{setup_overlay_fonts, OverlayFontMap};
 pub use frame_timing::{FrameTimingAccum, FrameTimingSnapshot};
 pub use hud_window::{HudBounds, HudDragState};
 pub use icon_atlas::IconAtlas;

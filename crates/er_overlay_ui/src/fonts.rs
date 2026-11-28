@@ -1,9 +1,13 @@
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use imgui::{Context, FontSource, Ui};
+use imgui::{Context, FontId, FontSource, Ui};
+use tracing::warn;
 
 use er_overlay_common::layout::LayoutStyle;
-use er_overlay_common::OverlayConfig;
+use er_overlay_common::{default_base_dir, OverlayConfig};
+
+use crate::font_resolve::{is_valid_font_data, resolve_font_path};
 
 /// Bounds for the rasterized atlas size. The atlas is baked once at
 /// `text_size * scale`; clamping keeps the font texture a sane size.
@@ -12,6 +16,8 @@ const MAX_ATLAS_PX: f32 = 96.0;
 
 /// Fixed pixel size of ImGui's built-in bitmap font (used only when Segoe UI is absent).
 const DEFAULT_FONT_PX: f32 = 13.0;
+
+const SEGOE_UI_PATH: &str = r"C:\Windows\Fonts\segoeui.ttf";
 
 /// Pixel size the TTF atlas was actually rasterized at, stored as `f32` bits
 /// (`0` = not built yet). Recorded by [`setup_overlay_fonts`] and read back by
@@ -68,42 +74,150 @@ pub fn centered_text_y(ui: &Ui, region_y: f32, region_h: f32, font_scale: f32) -
     region_y + (region_h - line_h) * 0.5
 }
 
-/// Load a readable UI font (Segoe UI on Windows, default ImGui font otherwise).
+/// Atlas slot indices for the layout default font and optional per-tile overrides.
 ///
-/// The atlas is rasterized at `text_size * scale` (clamped) so text stays crisp at the
-/// configured scale rather than being upscaled from a small bitmap by the window font
-/// scale. hudhook bakes this into the GPU font texture once, so the scale in effect at
-/// startup is the one that renders sharpest.
-pub fn setup_overlay_fonts(
-    ctx: &mut Context,
-    storage: &mut Vec<u8>,
-    config: &OverlayConfig,
-    style: &LayoutStyle,
-) {
-    storage.clear();
+/// Indices stay valid across frames until the next atlas rebuild. We store indices
+/// (not `FontId`) so `OverlayApp` remains `Send + Sync` for hudhook.
+#[derive(Debug, Clone, Default)]
+pub struct OverlayFontMap {
+    /// Atlas index of the layout default face (usually 0).
+    default_index: usize,
+    /// Lowercased font spec → atlas index.
+    by_spec: HashMap<String, usize>,
+}
 
-    #[cfg(windows)]
-    {
-        if let Ok(data) = std::fs::read(r"C:\Windows\Fonts\segoeui.ttf") {
-            storage.extend(data);
+impl OverlayFontMap {
+    /// Resolve a per-tile override (or the layout default when `spec` is `None`/unknown)
+    /// to a live `FontId` from the current ImGui atlas.
+    pub fn id_for(&self, ui: &Ui, spec: Option<&str>) -> Option<FontId> {
+        let idx = if let Some(raw) = spec.map(str::trim).filter(|s| !s.is_empty()) {
+            self.by_spec
+                .get(&raw.to_ascii_lowercase())
+                .copied()
+                .unwrap_or(self.default_index)
+        } else {
+            self.default_index
+        };
+        ui.fonts().fonts().get(idx).copied()
+    }
+}
+
+fn try_read_font_bytes(path: &std::path::Path) -> Option<Vec<u8>> {
+    match std::fs::read(path) {
+        Ok(data) if is_valid_font_data(&data) => Some(data),
+        Ok(_) => {
+            warn!(
+                "Font file {} is not a valid TTF/OTF/TTC; skipping",
+                path.display()
+            );
+            None
+        }
+        Err(e) => {
+            warn!("Failed to read font {}: {e}", path.display());
+            None
         }
     }
+}
+
+fn load_bytes_for_spec(spec: &str) -> Option<Vec<u8>> {
+    let base = default_base_dir();
+    match resolve_font_path(spec, &base) {
+        Some(path) => try_read_font_bytes(&path),
+        None => {
+            warn!("Could not resolve font {spec:?}");
+            None
+        }
+    }
+}
+
+fn load_fallback_segoe() -> Option<Vec<u8>> {
+    #[cfg(windows)]
+    {
+        try_read_font_bytes(std::path::Path::new(SEGOE_UI_PATH))
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
+fn add_ttf(fonts: &mut imgui::FontAtlas, data: &[u8], size: f32) -> FontId {
+    // imgui-rs copies `data` into the atlas (`FontDataOwnedByAtlas`), so the
+    // slice only needs to live for this call.
+    fonts.add_font(&[FontSource::TtfData {
+        data,
+        size_pixels: size,
+        config: None,
+    }])
+}
+
+/// Load the UI fonts: layout `[style].font` (or Segoe UI) as default, plus any
+/// additional specs from per-tile `font` overrides.
+///
+/// The atlas is rasterized at `text_size * scale` (clamped) so text stays crisp at the
+/// configured scale. A `.ttc` collection uses only the first face (imgui-rs 0.12 does
+/// not expose `font_no`).
+///
+/// `scratch` is cleared and used as a temporary buffer while registering faces
+/// (ImGui copies the bytes into the atlas).
+pub fn setup_overlay_fonts(
+    ctx: &mut Context,
+    scratch: &mut Vec<u8>,
+    config: &OverlayConfig,
+    style: &LayoutStyle,
+    font_specs: &[String],
+) -> OverlayFontMap {
+    scratch.clear();
 
     let fonts = ctx.fonts();
     fonts.clear();
 
     let size = desired_font_px(config, style).clamp(MIN_ATLAS_PX, MAX_ATLAS_PX);
-    if storage.is_empty() {
-        fonts.add_font(&[FontSource::DefaultFontData { config: None }]);
-        // ImGui's built-in proggy font is a fixed 13px bitmap; record its true size so
-        // the window font scale still resizes text as before (fallback path only).
-        record_atlas_font_px(DEFAULT_FONT_PX);
-    } else {
-        fonts.add_font(&[FontSource::TtfData {
-            data: storage,
-            size_pixels: size,
-            config: None,
-        }]);
+    let mut map = OverlayFontMap {
+        default_index: 0,
+        by_spec: HashMap::new(),
+    };
+
+    let default_spec = style
+        .font
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string());
+
+    let default_bytes = default_spec
+        .as_deref()
+        .and_then(load_bytes_for_spec)
+        .or_else(load_fallback_segoe);
+
+    if let Some(data) = default_bytes {
+        scratch.extend_from_slice(&data);
+        let _id = add_ttf(fonts, scratch, size);
+        map.default_index = 0;
+        if let Some(spec) = default_spec.as_deref() {
+            map.by_spec.insert(spec.to_ascii_lowercase(), 0);
+        }
         record_atlas_font_px(size);
+    } else {
+        fonts.add_font(&[FontSource::DefaultFontData { config: None }]);
+        record_atlas_font_px(DEFAULT_FONT_PX);
+        map.default_index = 0;
     }
+
+    for spec in font_specs {
+        let key = spec.trim().to_ascii_lowercase();
+        if key.is_empty() || map.by_spec.contains_key(&key) {
+            continue;
+        }
+        let Some(data) = load_bytes_for_spec(spec) else {
+            continue;
+        };
+        scratch.clear();
+        scratch.extend_from_slice(&data);
+        let _id = add_ttf(fonts, scratch, size);
+        let idx = fonts.fonts().len().saturating_sub(1);
+        map.by_spec.insert(key, idx);
+    }
+
+    map
 }

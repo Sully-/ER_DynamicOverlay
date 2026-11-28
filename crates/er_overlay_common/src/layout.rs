@@ -90,6 +90,10 @@ pub struct LayoutStyle {
     /// HUD / typography scale. When absent, falls back to `er_overlay.toml` `scale`.
     #[serde(default)]
     pub scale: Option<f32>,
+    /// Optional UI font: Windows family name (e.g. `"Consolas"`) or a `.ttf`/`.otf`/`.ttc`
+    /// path absolute or relative to the overlay DLL. When absent, Segoe UI is used.
+    #[serde(default)]
+    pub font: Option<String>,
     #[serde(default = "default_label_scale")]
     pub label_scale: f32,
     #[serde(default = "default_value_scale")]
@@ -134,6 +138,7 @@ impl Default for LayoutStyle {
             window_border: default_window_border(),
             text_size: None,
             scale: None,
+            font: None,
             label_scale: default_label_scale(),
             value_scale: default_value_scale(),
         }
@@ -297,6 +302,9 @@ pub enum TileDef {
         /// For the `pb` metric only: whether the PB keeps the highest or lowest value.
         #[serde(default, skip_serializing_if = "pb_direction_is_max")]
         pb_mode: PbDirection,
+        /// Optional per-tile font override (same syntax as `[style].font`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        font: Option<String>,
     },
     /// A tracked good or boss — unique key (`goods.toml` or `bosses.toml`).
     Item {
@@ -312,6 +320,9 @@ pub enum TileDef {
         /// When true, track historical acquisition via the good's vanilla item lot metadata.
         #[serde(default)]
         historic: bool,
+        /// Optional per-tile font override (same syntax as `[style].font`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        font: Option<String>,
     },
     /// Decorative text (header, separator…) — no game data.
     Label {
@@ -324,7 +335,22 @@ pub enum TileDef {
         /// PNG key in `assets/icons` (e.g. `kindling`). If absent, no icon.
         #[serde(default)]
         icon: Option<String>,
+        /// Optional per-tile font override (same syntax as `[style].font`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        font: Option<String>,
     },
+}
+
+impl TileDef {
+    /// Per-tile font override, if any (trimmed; blank counts as unset).
+    pub fn font(&self) -> Option<&str> {
+        let raw = match self {
+            Self::Metric { font, .. } | Self::Item { font, .. } | Self::Label { font, .. } => {
+                font.as_deref()
+            }
+        };
+        raw.map(str::trim).filter(|s| !s.is_empty())
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -622,6 +648,69 @@ impl LayoutConfig {
         }
     }
 
+    /// Blank `[style].font` / tile `font` values become unset (same as omitting the key).
+    fn normalize_style(&mut self) {
+        let clear_blank = |font: &mut Option<String>| {
+            if font.as_ref().is_some_and(|f| f.trim().is_empty()) {
+                *font = None;
+            }
+        };
+        clear_blank(&mut self.style.font);
+        let clear_tile = |tile: &mut TileDef| match tile {
+            TileDef::Metric { font, .. }
+            | TileDef::Item { font, .. }
+            | TileDef::Label { font, .. } => clear_blank(font),
+        };
+        for tile in &mut self.tiles {
+            clear_tile(tile);
+        }
+        for section in &mut self.sections {
+            for tile in &mut section.tiles {
+                clear_tile(tile);
+            }
+        }
+    }
+
+    /// Unique font specs needed for the atlas: layout `[style].font` first (if any),
+    /// then every distinct non-empty per-tile `font`, sorted for a stable hot-reload sig.
+    pub fn collect_font_specs(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut push = |spec: &str| {
+            let spec = spec.trim();
+            if spec.is_empty() {
+                return;
+            }
+            if !out.iter().any(|s: &String| s.eq_ignore_ascii_case(spec)) {
+                out.push(spec.to_string());
+            }
+        };
+        if let Some(ref font) = self.style.font {
+            push(font);
+        }
+        let mut tile_specs: Vec<String> = Vec::new();
+        let mut collect_tiles = |tiles: &[TileDef]| {
+            for tile in tiles {
+                if let Some(font) = tile.font() {
+                    if !tile_specs
+                        .iter()
+                        .any(|s: &String| s.eq_ignore_ascii_case(font))
+                    {
+                        tile_specs.push(font.to_string());
+                    }
+                }
+            }
+        };
+        collect_tiles(&self.tiles);
+        for section in &self.sections {
+            collect_tiles(&section.tiles);
+        }
+        tile_specs.sort_by_key(|a| a.to_ascii_lowercase());
+        for spec in tile_specs {
+            push(&spec);
+        }
+        out
+    }
+
     pub fn validate(&self) -> Result<()> {
         if self.grid.columns == 0 {
             bail!("grid.columns must be > 0");
@@ -648,7 +737,6 @@ impl LayoutConfig {
                 bail!("style.scale must be in (0, 4], got {scale}");
             }
         }
-
         if !self.sections.is_empty() && !self.tiles.is_empty() {
             warn!(
                 "Layout defines both [[tile]] and [[section]]; flat [[tile]] entries are ignored"
@@ -810,6 +898,7 @@ pub fn load_layout(path: &Path) -> Result<LayoutConfig> {
         .with_context(|| format!("Failed to read layout at {}", path.display()))?;
     let mut config: LayoutConfig = toml::from_str(&raw)
         .with_context(|| format!("Failed to parse layout at {}", path.display()))?;
+    config.normalize_style();
     config.validate()?;
     // Sort once at load so the render path can walk tiles in draw order without
     // allocating/sorting a Vec every Present.
@@ -861,6 +950,7 @@ mod tests {
                     icon: None,
                     pb_metric: None,
                     pb_mode: PbDirection::Max,
+                    font: None,
                 },
                 TileDef::Item {
                     id: Some("godrick_rune".into()),
@@ -874,6 +964,7 @@ mod tests {
                     },
                     track_equipped: false,
                     historic: false,
+                    font: None,
                 },
             ],
             sections: vec![],
@@ -921,6 +1012,7 @@ label = "IGT"
             icon: None,
             pb_metric: None,
             pb_mode: PbDirection::Max,
+            font: None,
         });
         assert!(layout.validate().is_err());
     }
@@ -1077,6 +1169,25 @@ label = "STONES"
                 assert_eq!(label, "STONES");
                 assert_eq!(position.col_span, 3);
             }
+            _ => panic!("expected label"),
+        }
+        layout.validate().unwrap();
+    }
+
+    #[test]
+    fn parse_label_tile_multiline() {
+        let raw = r#"
+[[tile]]
+kind = "label"
+col = 0
+row = 0
+w = 3
+h = 2
+label = "A\nB"
+"#;
+        let layout: LayoutConfig = toml::from_str(raw).unwrap();
+        match &layout.tiles[0] {
+            TileDef::Label { label, .. } => assert_eq!(label, "A\nB"),
             _ => panic!("expected label"),
         }
         layout.validate().unwrap();
@@ -1374,5 +1485,75 @@ row = 0
         let layout: LayoutConfig = toml::from_str(raw).unwrap();
         assert_eq!(layout.style.effective_text_size(&config), 14.0);
         assert_eq!(layout.style.effective_scale(&config), 0.8);
+    }
+
+    #[test]
+    fn style_font_parses_and_blank_normalizes_to_none() {
+        let with_font = r#"
+[style]
+font = "Consolas"
+
+[[tile]]
+kind = "label"
+label = "x"
+col = 0
+row = 0
+"#;
+        let layout: LayoutConfig = toml::from_str(with_font).unwrap();
+        assert_eq!(layout.style.font.as_deref(), Some("Consolas"));
+
+        let blank = r#"
+[style]
+font = "   "
+
+[[tile]]
+kind = "label"
+label = "x"
+col = 0
+row = 0
+"#;
+        let mut layout: LayoutConfig = toml::from_str(blank).unwrap();
+        layout.normalize_style();
+        layout.validate().unwrap();
+        assert!(layout.style.font.is_none());
+
+        assert!(LayoutStyle::default().font.is_none());
+    }
+
+    #[test]
+    fn tile_font_parses_and_collect_font_specs_is_stable() {
+        let raw = r#"
+[style]
+font = "Segoe UI"
+
+[[tile]]
+kind = "label"
+label = "Title"
+col = 0
+row = 0
+font = "Impact"
+
+[[tile]]
+kind = "metric"
+metric = "igt"
+col = 1
+row = 0
+font = "Consolas"
+
+[[tile]]
+kind = "metric"
+metric = "deaths"
+col = 2
+row = 0
+font = "impact"
+"#;
+        let layout: LayoutConfig = toml::from_str(raw).unwrap();
+        assert_eq!(layout.tiles[0].font(), Some("Impact"));
+        let specs = layout.collect_font_specs();
+        assert_eq!(specs[0], "Segoe UI");
+        // Tile specs sorted case-insensitively; "Consolas" then "Impact" (dup folded).
+        assert_eq!(specs.len(), 3);
+        assert!(specs.iter().any(|s| s.eq_ignore_ascii_case("Consolas")));
+        assert!(specs.iter().any(|s| s.eq_ignore_ascii_case("Impact")));
     }
 }

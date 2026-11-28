@@ -33,21 +33,62 @@ pub struct TileDrawCtx<'a> {
     pub show_border: bool,
 }
 
+const MIN_FONT_SCALE: f32 = 0.32;
+
+/// Max line width and total height (`n_lines * line_h`) at `scale`.
+fn text_block_size(ui: &Ui, text: &str, scale: f32) -> [f32; 2] {
+    if text.is_empty() {
+        return [0.0, 0.0];
+    }
+    ui.set_window_font_scale(scale);
+    let line_h = line_height_at_scale(ui, scale);
+    let mut max_w = 0.0_f32;
+    let mut n_lines = 0usize;
+    for line in text.lines() {
+        max_w = max_w.max(ui.calc_text_size(line)[0]);
+        n_lines += 1;
+    }
+    let n = n_lines.max(1) as f32;
+    [max_w, line_h * n]
+}
+
+/// Draw each line centered on `center_x`, starting at `top_y`.
+fn draw_centered_lines(
+    ui: &Ui,
+    text: &str,
+    center_x: f32,
+    top_y: f32,
+    scale: f32,
+    color: [f32; 4],
+) {
+    if text.is_empty() {
+        return;
+    }
+    ui.set_window_font_scale(scale);
+    let line_h = line_height_at_scale(ui, scale);
+    let mut y = top_y;
+    for line in text.lines() {
+        let w = ui.calc_text_size(line)[0];
+        ui.set_cursor_screen_pos([center_x - w * 0.5, y]);
+        ui.text_colored(color, line);
+        y += line_h;
+    }
+}
+
 /// Largest font scale (≤ `scale`) at which `text` fits in `max_width`.
 ///
 /// ImGui text width is linear in the window font scale, so a single measurement
 /// is enough to solve for the fitting scale directly — no iterative shrink loop.
+/// Width is the widest line (multi-line labels supported).
 fn fit_font_scale(ui: &Ui, text: &str, max_width: f32, scale: f32) -> f32 {
-    const MIN_SCALE: f32 = 0.32;
     if text.is_empty() || max_width <= 0.0 {
         return scale;
     }
-    ui.set_window_font_scale(scale);
-    let width = ui.calc_text_size(text)[0];
+    let width = text_block_size(ui, text, scale)[0];
     if width <= max_width || width <= 0.0 {
         return scale;
     }
-    (scale * max_width / width).max(MIN_SCALE)
+    (scale * max_width / width).max(MIN_FONT_SCALE)
 }
 
 pub fn draw_tile_frame(
@@ -103,10 +144,14 @@ fn draw_label_overlay(
     let label_scale = base_scale * style.label_scale;
     let pad = tile_inset_pad(size[0], size[1]);
     // Follow `text_size` directly; the label may overflow the tile width if needed.
-    ui.set_window_font_scale(label_scale);
-    let text_w = ui.calc_text_size(label)[0];
-    ui.set_cursor_screen_pos([pos[0] + (size[0] - text_w) * 0.5, pos[1] + pad]);
-    ui.text_colored(rgba(170, 170, 180, 255), label);
+    draw_centered_lines(
+        ui,
+        label,
+        pos[0] + size[0] * 0.5,
+        pos[1] + pad,
+        label_scale,
+        rgba(170, 170, 180, 255),
+    );
     ui.set_window_font_scale(base_scale);
 }
 
@@ -219,12 +264,10 @@ pub fn draw_metric_tile(
     let value_w = ui.calc_text_size(value_text)[0].min(max_text_w);
     let value_text_h = line_height_at_scale(ui, fitted_value_scale);
 
-    let (label_w, label_text_h) = if has_label {
-        ui.set_window_font_scale(label_scale);
-        let m = ui.calc_text_size(label);
-        (m[0].min(max_text_w), line_height_at_scale(ui, label_scale))
+    let label_text_h = if has_label {
+        text_block_size(ui, label, label_scale)[1]
     } else {
-        (0.0, 0.0)
+        0.0
     };
 
     let block_h = if has_label {
@@ -241,9 +284,14 @@ pub fn draw_metric_tile(
     }
 
     if has_label {
-        ui.set_window_font_scale(label_scale);
-        ui.set_cursor_screen_pos([pos[0] + (size[0] - label_w) * 0.5, y]);
-        ui.text_colored(label_color, label);
+        draw_centered_lines(
+            ui,
+            label,
+            pos[0] + size[0] * 0.5,
+            y,
+            label_scale,
+            label_color,
+        );
         y += label_text_h;
     }
 
@@ -294,18 +342,29 @@ pub fn draw_label_tile(ctx: &TileDrawCtx<'_>, label: &str, icon_key: Option<&str
     let text_scale = base_scale * style.value_scale;
     let text_color = rgba(245, 245, 250, 255);
 
+    let pad = tile_inset_pad(size[0], size[1]);
     let pad_x = size[0] * 0.1;
     let max_text_w = (size[0] - pad_x * 2.0).max(8.0);
-    let fitted_scale = fit_font_scale(ui, label, max_text_w, text_scale);
-    let text_w = {
-        ui.set_window_font_scale(fitted_scale);
-        ui.calc_text_size(label)[0].min(max_text_w)
+    let max_text_h = (size[1] - pad * 2.0).max(1.0);
+    let width_scale = fit_font_scale(ui, label, max_text_w, text_scale);
+    let block_at_full = text_block_size(ui, label, text_scale);
+    let height_scale = if block_at_full[1] > max_text_h && block_at_full[1] > 0.0 {
+        (text_scale * max_text_h / block_at_full[1]).max(MIN_FONT_SCALE)
+    } else {
+        text_scale
     };
-    let y = centered_text_y(ui, pos[1], size[1], fitted_scale);
+    let fitted_scale = width_scale.min(height_scale);
+    let block = text_block_size(ui, label, fitted_scale);
+    let y = pos[1] + (size[1] - block[1]) * 0.5;
 
-    ui.set_window_font_scale(fitted_scale);
-    ui.set_cursor_screen_pos([pos[0] + (size[0] - text_w) * 0.5, y]);
-    ui.text_colored(text_color, label);
+    draw_centered_lines(
+        ui,
+        label,
+        pos[0] + size[0] * 0.5,
+        y,
+        fitted_scale,
+        text_color,
+    );
     ui.set_window_font_scale(base_scale);
 }
 

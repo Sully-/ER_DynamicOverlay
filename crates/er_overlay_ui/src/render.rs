@@ -6,7 +6,7 @@ use imgui::{Condition, MouseButton, Ui};
 
 use crate::boss_panel::{render_boss_panel, BossPanelState};
 use crate::checks_panel::{render_checks_panel, ChecksPanelState};
-use crate::fonts::overlay_font_scale;
+use crate::fonts::{overlay_font_scale, OverlayFontMap};
 use crate::frame_timing::FrameTimingSnapshot;
 use crate::hud_window::{
     debug_window_flags, draw_window_border, hud_window_flags, hud_window_placement,
@@ -23,6 +23,7 @@ pub fn render_overlay(
     config: &OverlayConfig,
     vm: &OverlayViewModel,
     atlas: Option<&IconAtlas>,
+    fonts: &OverlayFontMap,
     layout: Option<&LayoutConfig>,
     active_section_index: usize,
     drag: &mut HudDragState,
@@ -38,7 +39,16 @@ pub fn render_overlay(
     });
 
     if let Some(layout) = layout {
-        render_overlay_layout(ui, config, vm, atlas, layout, active_section_index, drag);
+        render_overlay_layout(
+            ui,
+            config,
+            vm,
+            atlas,
+            fonts,
+            layout,
+            active_section_index,
+            drag,
+        );
     }
 
     let default_style = LayoutStyle::default();
@@ -83,11 +93,13 @@ fn minimalist_hud_bounds(
     HudBounds { pos, size }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_overlay_layout(
     ui: &Ui,
     config: &OverlayConfig,
     vm: &OverlayViewModel,
     atlas: Option<&IconAtlas>,
+    fonts: &OverlayFontMap,
     layout: &LayoutConfig,
     active_section_index: usize,
     drag: &mut HudDragState,
@@ -134,7 +146,7 @@ fn render_overlay_layout(
             let inner_h = (height - pad * 2.0).max(1.0);
             ui.dummy([inner_w, inner_h]);
             let _outer_clip = push_window_outer_clip(ui);
-            render_layout_dashboard(ui, config, layout, tiles, vm, atlas, origin);
+            render_layout_dashboard(ui, config, layout, tiles, vm, atlas, fonts, origin);
             if ui.is_window_hovered() && ui.is_mouse_dragging(MouseButton::Left) {
                 drag.capture_pos(ui);
             }

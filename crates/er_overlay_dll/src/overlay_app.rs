@@ -7,7 +7,6 @@ use er_game_state::{
     clear_checks_seed_flags, reload_boss_table_if_modified, reload_checks_flags_if_modified,
     reload_checks_table_if_modified, resolve_checks_table_path, resolve_locale_id, GameStateReader,
 };
-use er_overlay_common::layout::LayoutStyle;
 use er_overlay_common::{
     default_base_dir, default_challenge_state_path, load_layout, parse_hotkey,
     resolve_configured_path, resolve_layout_path, ChallengeTracker, HotkeyBinding, LayoutConfig,
@@ -15,7 +14,7 @@ use er_overlay_common::{
 };
 use er_overlay_ui::{
     empty_view_model, render_overlay, setup_overlay_fonts, BossPanelState, ChecksPanelState,
-    FrameTimingAccum, HudDragState, IconAtlas,
+    FrameTimingAccum, HudDragState, IconAtlas, OverlayFontMap,
 };
 use hudhook::{ImguiRenderLoop, MessageFilter, RenderContext};
 use imgui::{Context, Key, WindowHoveredFlags};
@@ -109,9 +108,11 @@ pub struct OverlayApp {
     /// Sliding-window Present-thread phase timings (shown in the debug window).
     frame_timing: FrameTimingAccum,
     font_bytes: Vec<u8>,
-    /// `(text_size, scale)` the font atlas is currently baked for. When it changes
-    /// (config reload), the atlas is re-rasterized and re-uploaded so text stays crisp.
-    applied_font_sig: Option<(f32, f32)>,
+    /// Atlas ids for `[style].font` + per-tile `font` overrides (invalidated on rebuild).
+    font_map: OverlayFontMap,
+    /// `(text_size, scale, font_specs)` the font atlas is currently baked for. When it changes
+    /// (config/layout reload), the atlas is re-rasterized and re-uploaded so text stays crisp.
+    applied_font_sig: Option<(f32, f32, Vec<String>)>,
     icon_atlas: IconAtlas,
     /// `(use_item_icons, icon_keys)` the atlas was last loaded for. Recomputed on
     /// config/layout reload; a change flips `icons_dirty`.
@@ -234,6 +235,7 @@ impl OverlayApp {
             last_cursor_visible: None,
             frame_timing: FrameTimingAccum::default(),
             font_bytes: Vec::new(),
+            font_map: OverlayFontMap::default(),
             applied_font_sig: None,
             icon_atlas: IconAtlas::new(),
             icon_signature,
@@ -893,33 +895,40 @@ impl OverlayApp {
         self.push_poll_inputs();
     }
 
-    /// Re-rasterizes and re-uploads the font atlas when `text_size`/`scale` changed.
+    /// Re-rasterizes and re-uploads the font atlas when `text_size`/`scale`/fonts changed.
     ///
     /// hudhook only builds the font texture once (at renderer setup), so a live config
     /// change would otherwise keep the old baked size. We rebuild the atlas here — in
     /// `before_render`, the sanctioned place for texture uploads — and point the font
     /// atlas at a freshly loaded texture so the new size renders crisp immediately.
     fn rebuild_fonts_if_dirty(&mut self, ctx: &mut Context, render_ctx: &mut dyn RenderContext) {
-        let default_style = LayoutStyle::default();
         let style = self
             .layout
             .as_ref()
-            .map(|l| &l.style)
-            .unwrap_or(&default_style);
+            .map(|l| l.style.clone())
+            .unwrap_or_default();
         let text_size = style.effective_text_size(&self.config);
         let scale = style.effective_scale(&self.config);
-        let sig = (text_size, scale);
-        if self.applied_font_sig == Some(sig) {
+        let font_specs = self
+            .layout
+            .as_ref()
+            .map(|l| l.collect_font_specs())
+            .unwrap_or_default();
+        let sig = (text_size, scale, font_specs.clone());
+        if self.applied_font_sig.as_ref() == Some(&sig) {
             return;
         }
-        setup_overlay_fonts(ctx, &mut self.font_bytes, &self.config, style);
+        self.font_map =
+            setup_overlay_fonts(ctx, &mut self.font_bytes, &self.config, &style, &font_specs);
         let fonts = ctx.fonts();
         let texture = fonts.build_rgba32_texture();
         match render_ctx.load_texture(texture.data, texture.width, texture.height) {
             Ok(id) => {
                 fonts.tex_id = id;
                 self.applied_font_sig = Some(sig);
-                debug!("Rebuilt font atlas (text_size={text_size}, scale={scale})");
+                debug!(
+                    "Rebuilt font atlas (text_size={text_size}, scale={scale}, fonts={font_specs:?})"
+                );
             }
             Err(e) => warn!("Font atlas rebuild failed: {e:?}"),
         }
@@ -1048,16 +1057,27 @@ impl ImguiRenderLoop for OverlayApp {
         // If "Hudhook applied" is logged but this never is, the hook never triggered (wrong
         // renderer, another overlay taking over Present, etc.).
         info!("ImGui initialize: render hook active, setting up overlay");
-        let default_layout_style = LayoutStyle::default();
         let layout_style = self
             .layout
             .as_ref()
-            .map(|l| &l.style)
-            .unwrap_or(&default_layout_style);
-        setup_overlay_fonts(ctx, &mut self.font_bytes, &self.config, layout_style);
+            .map(|l| l.style.clone())
+            .unwrap_or_default();
+        let font_specs = self
+            .layout
+            .as_ref()
+            .map(|l| l.collect_font_specs())
+            .unwrap_or_default();
+        self.font_map = setup_overlay_fonts(
+            ctx,
+            &mut self.font_bytes,
+            &self.config,
+            &layout_style,
+            &font_specs,
+        );
         let font_sig = (
             layout_style.effective_text_size(&self.config),
             layout_style.effective_scale(&self.config),
+            font_specs,
         );
         let bg = layout_style.window_bg_rgba_f32();
         self.applied_font_sig = Some(font_sig);
@@ -1161,6 +1181,7 @@ impl ImguiRenderLoop for OverlayApp {
             &self.config,
             &self.view_model,
             atlas,
+            &self.font_map,
             self.layout.as_ref(),
             self.section_state.active_index,
             &mut self.hud_drag,

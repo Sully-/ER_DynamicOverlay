@@ -29,9 +29,19 @@ const DEFAULT_STYLE = {
   window_border: true,
   text_size: 18,
   scale: 1,
+  font: "",
   label_scale: 0.65,
   value_scale: 1.15,
 };
+
+/** CSS family registered via FontFace when the user loads a .ttf/.otf for preview. */
+const CUSTOM_FONT_FACE = "er-overlay-custom";
+let customFontLoaded = false;
+
+/** System font families for the filterable comboboxes (populated via Local Font Access). */
+let systemFontFamilies = [];
+let systemFontsPromise = null;
+const fontCombos = [];
 
 /** Fallback from sibling `er_overlay.toml` when a layout omits text_size / scale. */
 let overlayFallback = { text_size: 18, scale: 1 };
@@ -207,6 +217,10 @@ function tileContentKey(tile, gm) {
     state.style.scale,
     state.style.label_scale,
     state.style.value_scale,
+    // Font changes width metrics — must rebuild tile bodies, not just CSS.
+    String(state.style.font || "").trim(),
+    String(tile.font || "").trim(),
+    customFontLoaded ? "1" : "0",
     TILE_RENDER_VERSION,
   ].join("\0");
 }
@@ -356,6 +370,7 @@ const els = {
   propHistoric: $("#prop-historic"),
   propIcon: $("#prop-icon"),
   propShowBorder: $("#prop-show-border"),
+  propFont: $("#prop-font"),
   fieldLabel: $("#field-label"),
   fieldMetric: $("#field-metric"),
   fieldPbSource: $("#field-pb-source"),
@@ -367,6 +382,7 @@ const els = {
   fieldHistoric: $("#field-historic"),
   fieldIcon: $("#field-icon"),
   fieldShowBorder: $("#field-show-border"),
+  fieldTileFont: $("#field-tile-font"),
   cfgColumns: $("#cfg-columns"),
   cfgRows: $("#cfg-rows"),
   cfgUnitSize: $("#cfg-unit-size"),
@@ -375,6 +391,9 @@ const els = {
   cfgDefaultSection: $("#cfg-default-section"),
   cfgTextSize: $("#cfg-text-size"),
   cfgOverlayScale: $("#cfg-overlay-scale"),
+  cfgFont: $("#cfg-font"),
+  cfgFontFile: $("#cfg-font-file"),
+  btnListFonts: $("#btn-list-fonts"),
   cfgWindowBorder: $("#cfg-window-border"),
 };
 
@@ -394,7 +413,14 @@ const stylePickers = {};
 
 function parseTomlValue(raw) {
   const v = raw.trim();
-  if (v.startsWith('"') && v.endsWith('"')) return v.slice(1, -1).replace(/\\"/g, '"');
+  if (v.startsWith('"') && v.endsWith('"')) {
+    return v.slice(1, -1).replace(/\\(["\\nt])/g, (_, ch) => {
+      if (ch === "n") return "\n";
+      if (ch === "t") return "\t";
+      return ch;
+    });
+  }
+  if (v.startsWith("'") && v.endsWith("'")) return v.slice(1, -1);
   if (v === "true") return true;
   if (v === "false") return false;
   if (v.startsWith("[") && v.endsWith("]")) {
@@ -630,11 +656,16 @@ function applyLivePreview() {
   root.setProperty("--tile-border-color", borderDef);
   root.setProperty("--tile-border-complete", borderComp);
   const scales = overlayFontScales();
+  const fontCss = overlayFontFamilyCss();
   root.setProperty("--overlay-label-line", `${overlayFontPx(scales.label)}px`);
+  root.setProperty("--overlay-font-family", fontCss);
+  // Tile text uses `font-family: var(--tile-font)` in style.css — must stay in sync.
+  root.setProperty("--tile-font", fontCss);
 
   const canvas = els.gridCanvas;
   if (!canvas) return;
 
+  canvas.style.fontFamily = fontCss;
   canvas.style.background = winBg;
   canvas.style.border = "none";
   canvas.style.boxShadow =
@@ -667,8 +698,8 @@ function overlayPreviewScale() {
 }
 
 let _measureCtx = null;
-/** CSS font-size / ImGui FontSize so Segoe glyphs match stb ScaleForPixelHeight. */
-let _imguiToCssFont = null;
+/** CSS font-size / ImGui FontSize factors, keyed by active preview font family. */
+const _imguiToCssFontByFamily = new Map();
 
 function measureCtx() {
   if (_measureCtx) return _measureCtx;
@@ -677,38 +708,263 @@ function measureCtx() {
   return _measureCtx;
 }
 
-function segoeFont(px) {
-  return `${px}px "Segoe UI", system-ui, sans-serif`;
+function isFontPathSpec(spec) {
+  const s = String(spec || "").trim();
+  if (!s) return false;
+  if (s.includes("/") || s.includes("\\")) return true;
+  const lower = s.toLowerCase();
+  return lower.endsWith(".ttf") || lower.endsWith(".otf") || lower.endsWith(".ttc");
+}
+
+/** Optional per-tile font while filling a tile body (null = use [style].font). */
+let previewFontOverride = null;
+
+// ── Font combobox (filter-as-you-type) ───────────────────────────────
+
+async function ensureSystemFonts(force = false) {
+  if (!force && systemFontFamilies.length > 0) return systemFontFamilies;
+  if (!force && systemFontsPromise) return systemFontsPromise;
+  if (typeof window.queryLocalFonts !== "function") return systemFontFamilies;
+
+  systemFontsPromise = (async () => {
+    try {
+      const fonts = await window.queryLocalFonts();
+      systemFontFamilies = [...new Set(fonts.map((f) => f.family).filter(Boolean))].sort((a, b) =>
+        a.localeCompare(b, undefined, { sensitivity: "base" })
+      );
+      for (const combo of fontCombos) combo.refresh();
+      return systemFontFamilies;
+    } catch (err) {
+      console.warn(err);
+      return systemFontFamilies;
+    } finally {
+      systemFontsPromise = null;
+    }
+  })();
+  return systemFontsPromise;
+}
+
+function bindFontCombobox(root, { onCommit } = {}) {
+  if (!root) return null;
+  const input = root.querySelector(".font-combo__input");
+  const toggle = root.querySelector(".font-combo__toggle");
+  const panel = root.querySelector(".font-combo__panel");
+  const list = root.querySelector(".font-combo__list");
+  const empty = root.querySelector(".font-combo__empty");
+  if (!input || !panel || !list) return null;
+
+  let open = false;
+  let activeIndex = -1;
+  let filtered = [];
+  let suppressBlurClose = false;
+
+  const combo = {
+    input,
+    refresh() {
+      if (open) renderOptions(input.value);
+    },
+  };
+  fontCombos.push(combo);
+
+  function setExpanded(isOpen) {
+    open = isOpen;
+    root.classList.toggle("is-open", isOpen);
+    panel.hidden = !isOpen;
+    input.setAttribute("aria-expanded", isOpen ? "true" : "false");
+  }
+
+  function close() {
+    setExpanded(false);
+    activeIndex = -1;
+  }
+
+  function renderOptions(query) {
+    const q = String(query || "")
+      .trim()
+      .toLowerCase();
+    filtered = !q
+      ? systemFontFamilies.slice(0, 80)
+      : systemFontFamilies.filter((name) => name.toLowerCase().includes(q)).slice(0, 80);
+
+    list.innerHTML = "";
+    const hasMatches = filtered.length > 0;
+    panel.classList.toggle("is-empty", !hasMatches);
+    if (empty) {
+      empty.textContent = t("fontComboEmpty");
+    }
+    if (!hasMatches) {
+      activeIndex = -1;
+      return;
+    }
+
+    filtered.forEach((name, i) => {
+      const li = document.createElement("li");
+      li.className = "font-combo__option";
+      li.setAttribute("role", "option");
+      li.dataset.index = String(i);
+      li.textContent = name;
+      li.style.fontFamily = `"${name}", "Segoe UI", system-ui, sans-serif`;
+      if (i === activeIndex) li.classList.add("is-active");
+      li.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        pick(name);
+      });
+      list.appendChild(li);
+    });
+  }
+
+  function setActive(index) {
+    const opts = list.querySelectorAll(".font-combo__option");
+    if (!opts.length) {
+      activeIndex = -1;
+      return;
+    }
+    activeIndex = ((index % opts.length) + opts.length) % opts.length;
+    opts.forEach((el, i) => el.classList.toggle("is-active", i === activeIndex));
+    opts[activeIndex]?.scrollIntoView({ block: "nearest" });
+  }
+
+  function pick(name) {
+    input.value = name;
+    close();
+    onCommit?.(input.value);
+  }
+
+  async function openPanel() {
+    await ensureSystemFonts(false);
+    renderOptions(input.value);
+    setExpanded(true);
+    const exact = filtered.findIndex(
+      (name) => name.toLowerCase() === String(input.value || "").trim().toLowerCase()
+    );
+    setActive(exact >= 0 ? exact : filtered.length ? 0 : -1);
+  }
+
+  input.addEventListener("focus", () => {
+    openPanel();
+  });
+
+  input.addEventListener("input", () => {
+    if (!open) setExpanded(true);
+    renderOptions(input.value);
+    setActive(filtered.length ? 0 : -1);
+    onCommit?.(input.value);
+  });
+
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      if (!open) openPanel();
+      else setActive(activeIndex + 1);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!open) openPanel();
+      else setActive(activeIndex - 1);
+    } else if (e.key === "Enter") {
+      if (open && activeIndex >= 0 && filtered[activeIndex]) {
+        e.preventDefault();
+        pick(filtered[activeIndex]);
+      } else {
+        close();
+        onCommit?.(input.value);
+      }
+    } else if (e.key === "Escape") {
+      if (open) {
+        e.preventDefault();
+        close();
+      }
+    } else if (e.key === "Tab") {
+      close();
+    }
+  });
+
+  input.addEventListener("blur", () => {
+    if (suppressBlurClose) return;
+    // Let mousedown on an option run first.
+    setTimeout(() => {
+      if (!root.contains(document.activeElement)) close();
+    }, 0);
+  });
+
+  if (toggle) {
+    toggle.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      suppressBlurClose = true;
+      if (open) {
+        close();
+        input.focus();
+      } else {
+        input.focus();
+        openPanel();
+      }
+      setTimeout(() => {
+        suppressBlurClose = false;
+      }, 0);
+    });
+  }
+
+  document.addEventListener("mousedown", (e) => {
+    if (open && !root.contains(e.target)) close();
+  });
+
+  return combo;
+}
+
+/** Primary CSS family used for preview (custom FontFace, typed family, or Segoe UI). */
+function activePreviewFontFamily() {
+  const raw = String(previewFontOverride ?? state.style?.font ?? "").trim();
+  if (customFontLoaded && isFontPathSpec(raw)) return CUSTOM_FONT_FACE;
+  if (raw && !isFontPathSpec(raw)) return raw;
+  return "Segoe UI";
+}
+
+function overlayFontFamilyCss() {
+  const family = activePreviewFontFamily();
+  return `"${family}", "Segoe UI", system-ui, sans-serif`;
+}
+
+function overlayFont(px) {
+  return `${px}px ${overlayFontFamilyCss()}`;
 }
 
 /**
  * ImGui `size_pixels` forces (ascent−descent) = FontSize (stb ScaleForPixelHeight).
- * CSS `font-size` sets the em square. Segoe's hhea span is ~1.33×em, so the same
- * numeric size draws ~33% larger in the browser than in the overlay — fix by
- * shrinking CSS font-size so glyph scale matches ImGui.
+ * CSS `font-size` sets the em square. The hhea span depends on the face, so the
+ * factor is cached per preview family.
  */
 function imguiToCssFontFactor() {
-  if (_imguiToCssFont != null) return _imguiToCssFont;
+  const family = activePreviewFontFamily();
+  if (_imguiToCssFontByFamily.has(family)) return _imguiToCssFontByFamily.get(family);
   const ref = 100;
   const ctx = measureCtx();
-  ctx.font = segoeFont(ref);
+  ctx.font = overlayFont(ref);
   const m = ctx.measureText("Hg");
   const typo =
     (m.fontBoundingBoxAscent || 0) + (m.fontBoundingBoxDescent || 0);
   // Segoe UI hhea: 2724/2048 ≈ 0.7518 when metrics are unavailable.
-  _imguiToCssFont = typo > 0 ? ref / typo : 2048 / 2724;
-  return _imguiToCssFont;
+  const factor = typo > 0 ? ref / typo : 2048 / 2724;
+  _imguiToCssFontByFamily.set(family, factor);
+  return factor;
 }
 
 function measureTextWidth(text, fontScale) {
-  const key = `${text}\0${fontScale}\0${overlayTextSize()}\0${imguiToCssFontFactor()}`;
+  const family = activePreviewFontFamily();
+  const key = `${text}\0${fontScale}\0${overlayTextSize()}\0${family}\0${imguiToCssFontFactor()}`;
   if (textWidthCache.has(key)) return textWidthCache.get(key);
   const px = overlayCssFontPx(fontScale);
   const ctx = measureCtx();
-  ctx.font = segoeFont(px);
-  const width = ctx.measureText(text || "").width;
+  ctx.font = overlayFont(px);
+  let width = 0;
+  for (const line of String(text || "").split(/\r?\n/)) {
+    width = Math.max(width, ctx.measureText(line).width);
+  }
   textWidthCache.set(key, width);
   return width;
+}
+
+function applyFontToEl(el, fontScale) {
+  el.style.fontSize = `${overlayCssFontPx(fontScale)}px`;
+  el.style.fontFamily = overlayFontFamilyCss();
 }
 
 /** Window font scale — atlas is at text_size*scale; ratio ≈ 1 in-game. */
@@ -756,27 +1012,32 @@ function maxTextWidth(pxW) {
   return Math.max(8, pxW - padX * 2);
 }
 
-/** Absolute text line — same cursor math as tile_render.rs (no ellipsis). */
+/** Absolute text block (one or more lines) — same cursor math as tile_render.rs. */
 function appendTileText(body, text, top, fontScale, className, maxW, pxW) {
-  const el = document.createElement("div");
-  el.className = `tile-layer ${className}`;
-  const textW = measureTextWidth(text, fontScale);
-  const usedW = Math.min(textW, maxW);
+  const lines = String(text ?? "").split(/\r?\n/);
   const lineH = overlayLineHeight(fontScale);
-  el.style.left = `${(pxW - usedW) * 0.5}px`;
-  el.style.top = `${top}px`;
-  el.style.transform = "none";
-  el.style.width = "auto";
-  el.style.height = `${lineH}px`;
-  el.style.lineHeight = `${lineH}px`;
-  el.style.maxWidth = "none";
-  el.style.overflow = "visible";
-  el.style.textOverflow = "clip";
-  el.style.whiteSpace = "nowrap";
-  el.style.fontSize = `${overlayCssFontPx(fontScale)}px`;
-  el.textContent = text;
-  body.appendChild(el);
-  return lineH;
+  let y = top;
+  for (const line of lines) {
+    const el = document.createElement("div");
+    el.className = `tile-layer ${className}`;
+    const textW = measureTextWidth(line, fontScale);
+    const usedW = Math.min(textW, maxW);
+    el.style.left = `${(pxW - usedW) * 0.5}px`;
+    el.style.top = `${y}px`;
+    el.style.transform = "none";
+    el.style.width = "auto";
+    el.style.height = `${lineH}px`;
+    el.style.lineHeight = `${lineH}px`;
+    el.style.maxWidth = "none";
+    el.style.overflow = "visible";
+    el.style.textOverflow = "clip";
+    el.style.whiteSpace = "pre";
+    applyFontToEl(el, fontScale);
+    el.textContent = line;
+    body.appendChild(el);
+    y += lineH;
+  }
+  return lineH * Math.max(1, lines.length);
 }
 
 /** Match tile_render.rs draw_metric_tile / draw_label_tile vertical layout. */
@@ -785,7 +1046,10 @@ function layoutTextTileBody(body, pxW, pxH, lines) {
   body.style.paddingTop = "";
   body.style.paddingBottom = "";
   let blockH = 0;
-  const heights = lines.map((line) => overlayLineHeight(line.fontScale));
+  const heights = lines.map((line) => {
+    const n = Math.max(1, String(line.text ?? "").split(/\r?\n/).length);
+    return overlayLineHeight(line.fontScale) * n;
+  });
   for (let i = 0; i < lines.length; i++) {
     blockH += i === lines.length - 1 && lines.length > 1 ? heights[i] * 1.1 : heights[i];
   }
@@ -834,7 +1098,7 @@ function appendTileCountBottomRight(body, text, pxW, pxH) {
   el.style.bottom = `${pad}px`;
   el.style.width = "auto";
   el.style.whiteSpace = "nowrap";
-  el.style.fontSize = `${overlayCssFontPx(fitted)}px`;
+  applyFontToEl(el, fitted);
   el.style.transform = "none";
   el.style.textAlign = "right";
   el.textContent = text;
@@ -848,8 +1112,8 @@ function appendTileLabelOverlay(body, text, pxW, pxH, fontScale) {
   el.style.left = "0";
   el.style.top = `${pad}px`;
   el.style.width = `${pxW}px`;
-  el.style.whiteSpace = "nowrap";
-  el.style.fontSize = `${overlayCssFontPx(fontScale)}px`;
+  el.style.whiteSpace = "pre";
+  applyFontToEl(el, fontScale);
   el.style.transform = "none";
   el.style.textAlign = "center";
   el.textContent = text;
@@ -926,13 +1190,13 @@ function fillPaletteThumb(thumb, kind, data) {
     }
     const lbl = document.createElement("span");
     lbl.className = "palette-thumb-text";
-    lbl.style.fontSize = `${overlayCssFontPx(scales.label)}px`;
+    applyFontToEl(lbl, scales.label);
     lbl.textContent = (m.label || m.id).slice(0, 8);
     thumb.appendChild(lbl);
     const val = document.createElement("span");
     val.className = "palette-thumb-value";
     const fitted = fitFontScale(preview.text, maxW, scales.value);
-    val.style.fontSize = `${overlayCssFontPx(fitted)}px`;
+    applyFontToEl(val, fitted);
     val.textContent = preview.text;
     thumb.appendChild(val);
     return;
@@ -952,7 +1216,8 @@ function fillPaletteThumb(thumb, kind, data) {
     const val = document.createElement("span");
     val.className = "palette-thumb-value";
     const fitted = fitFontScale(data.label || t("defaultTitle"), maxW, scales.value);
-    val.style.fontSize = `${overlayCssFontPx(fitted)}px`;
+    applyFontToEl(val, fitted);
+    val.style.whiteSpace = "pre";
     val.textContent = data.label || t("defaultTitle");
     thumb.appendChild(val);
     return;
@@ -990,6 +1255,16 @@ function fillIconTileWithCounter(body, pxW, pxH, { iconKey, counterText, labelTe
 }
 
 function fillTileBody(body, tile, pxW, pxH) {
+  const prevOverride = previewFontOverride;
+  previewFontOverride = String(tile.font || "").trim() || null;
+  try {
+    return fillTileBodyInner(body, tile, pxW, pxH);
+  } finally {
+    previewFontOverride = prevOverride;
+  }
+}
+
+function fillTileBodyInner(body, tile, pxW, pxH) {
   body.innerHTML = "";
   body.classList.remove("tile-body--text");
   body.style.paddingTop = "";
@@ -1008,7 +1283,16 @@ function fillTileBody(body, tile, pxW, pxH) {
       return;
     }
     if (!tile.label) return;
-    const fitted = fitFontScale(tile.label, maxW, scales.value);
+    const pad = tileInsetPad(pxW, pxH);
+    const maxH = Math.max(1, pxH - pad * 2);
+    const widthScale = fitFontScale(tile.label, maxW, scales.value);
+    const nLines = Math.max(1, String(tile.label).split(/\r?\n/).length);
+    const fullBlockH = overlayLineHeight(scales.value) * nLines;
+    const heightScale =
+      fullBlockH > maxH && fullBlockH > 0
+        ? Math.max(0.32, scales.value * (maxH / fullBlockH))
+        : scales.value;
+    const fitted = Math.min(widthScale, heightScale);
     layoutTextTileBody(body, pxW, pxH, [
       { text: tile.label, fontScale: fitted, className: "tile-value tile-value--solo", maxW },
     ]);
@@ -1636,6 +1920,7 @@ function renderProperties() {
   els.propHistoric.checked = !!tile.historic;
   els.propIcon.value = tile.icon || "";
   els.propShowBorder.checked = tile.show_border !== false;
+  if (els.propFont) els.propFont.value = tile.font || "";
 }
 
 function syncConfigInputs() {
@@ -1648,6 +1933,7 @@ function syncConfigInputs() {
   els.cfgDefaultSection.value = state.default_section;
   if (els.cfgTextSize) els.cfgTextSize.value = state.style.text_size;
   if (els.cfgOverlayScale) els.cfgOverlayScale.value = state.style.scale;
+  if (els.cfgFont) els.cfgFont.value = state.style.font || "";
   syncStylePickers();
   if (els.cfgWindowBorder) {
     els.cfgWindowBorder.checked = state.style.window_border !== false;
@@ -1769,6 +2055,11 @@ function applyPropChanges() {
     tile.key = els.propKey.value.trim() || tile.key;
     tile.track_equipped = els.propTrackEquipped.checked;
     tile.historic = els.propHistoric.checked;
+  }
+  if (els.propFont) {
+    const font = String(els.propFont.value || "").trim();
+    if (font) tile.font = font;
+    else delete tile.font;
   }
 
   const afterKey = tileContentKey(tile, gm);
@@ -2044,6 +2335,22 @@ function rgba(arr) {
   return `[${arr.join(", ")}]`;
 }
 
+/** TOML string: prefer literal `'...'` so Windows `\` paths need no escaping. */
+function tomlLiteralString(s) {
+  if (!String(s).includes("'")) return `'${s}'`;
+  return tomlBasicString(s);
+}
+
+/** TOML basic string with escapes for `\`, `"`, and newlines. */
+function tomlBasicString(s) {
+  return `"${String(s)
+    .replace(/\\/g, "\\\\")
+    .replace(/"/g, '\\"')
+    .replace(/\n/g, "\\n")
+    .replace(/\r/g, "\\r")
+    .replace(/\t/g, "\\t")}"`;
+}
+
 /** Global column count for Rust — max across sections, editor grid size, and tile bounds. */
 function globalGridColumns() {
   let cols = 1;
@@ -2113,6 +2420,8 @@ function exportToml() {
   lines.push(`window_border = ${state.style.window_border !== false}`);
   lines.push(`text_size = ${state.style.text_size}`);
   lines.push(`scale = ${state.style.scale}`);
+  const fontSpec = String(state.style.font || "").trim();
+  if (fontSpec) lines.push(`font = ${tomlLiteralString(fontSpec)}`);
   lines.push(`label_scale = ${state.style.label_scale}`);
   lines.push(`value_scale = ${state.style.value_scale}`);
   lines.push("");
@@ -2131,7 +2440,7 @@ function exportToml() {
       lines.push(`kind = "${tile.kind}"`);
       if (tile.kind === "metric") {
         lines.push(`metric = "${tile.metric}"`);
-        if (tile.label) lines.push(`label = "${tile.label}"`);
+        if (tile.label) lines.push(`label = ${tomlBasicString(tile.label)}`);
         if (tile.show_max) lines.push("show_max = true");
         if (tile.max_mode === "manual" || typeof tile.max === "number") {
           lines.push(`max = ${tile.max ?? tile.max_value ?? defaultMaxForMetric(tile.metric)}`);
@@ -2144,7 +2453,7 @@ function exportToml() {
           lines.push(`pb_mode = "${pbMode}"`);
         }
       } else if (tile.kind === "label") {
-        if (tile.label) lines.push(`label = "${tile.label}"`);
+        if (tile.label) lines.push(`label = ${tomlBasicString(tile.label)}`);
         if (tile.icon) lines.push(`icon = "${tile.icon}"`);
       } else if (tile.kind === "item") {
         lines.push(`key = "${tile.key}"`);
@@ -2156,6 +2465,8 @@ function exportToml() {
       if (tile.w !== 1) lines.push(`w = ${tile.w}`);
       if (tile.h !== 1) lines.push(`h = ${tile.h}`);
       if (tile.show_border === false) lines.push("show_border = false");
+      const tileFont = String(tile.font || "").trim();
+      if (tileFont) lines.push(`font = ${tomlLiteralString(tileFont)}`);
       lines.push("");
     }
   }
@@ -2243,9 +2554,11 @@ function importToml(text) {
     else newState.style.text_size = Number(raw.style.text_size) || overlayFallback.text_size;
     if (raw.style.scale == null) newState.style.scale = overlayFallback.scale;
     else newState.style.scale = Number(raw.style.scale) || overlayFallback.scale;
+    newState.style.font = raw.style.font != null ? String(raw.style.font).trim() : "";
   } else {
     newState.style.text_size = overlayFallback.text_size;
     newState.style.scale = overlayFallback.scale;
+    newState.style.font = "";
   }
   if (raw.default_section) {
     newState.default_section = raw.default_section;
@@ -2294,6 +2607,8 @@ function parseTileDef(t) {
     h: t.h ?? t.row_span ?? 1,
     show_border: t.show_border !== false,
   };
+  const font = t.font != null ? String(t.font).trim() : "";
+  if (font) base.font = font;
   if (t.kind === "metric") {
     const maxManual = typeof t.max === "number";
     const tile = {
@@ -2369,7 +2684,8 @@ function bindEvents() {
     els.propHistoric,
     els.propIcon,
     els.propShowBorder,
-  ]) {
+    els.propFont,
+  ].filter(Boolean)) {
     input.addEventListener("input", applyPropChanges);
     input.addEventListener("change", applyPropChanges);
   }
@@ -2421,9 +2737,79 @@ function bindEvents() {
       applyLivePreview();
     });
   }
+  const onStyleFontCommit = () => {
+    if (!els.cfgFont) return;
+    state.style.font = String(els.cfgFont.value || "").trim();
+    if (!isFontPathSpec(state.style.font)) {
+      // Family name: drop a previous custom FontFace so preview matches the typed face.
+      customFontLoaded = false;
+    }
+    textWidthCache.clear();
+    applyThemeFromState();
+    render();
+    // Palette thumbs also bake fontSize/family at build time.
+    buildPalette();
+  };
+  bindFontCombobox(document.querySelector('[data-font-combo="style"]'), {
+    onCommit: onStyleFontCommit,
+  });
+  bindFontCombobox(document.querySelector('[data-font-combo="prop"]'), {
+    onCommit: () => applyPropChanges(),
+  });
+  if (els.btnListFonts) {
+    els.btnListFonts.addEventListener("click", async () => {
+      if (typeof window.queryLocalFonts !== "function") {
+        alert(t("listFontsUnsupported"));
+        return;
+      }
+      const families = await ensureSystemFonts(true);
+      if (!families.length) {
+        alert(t("listFontsUnsupported"));
+        return;
+      }
+      alert(t("listFontsDone", { count: families.length }));
+      for (const combo of fontCombos) {
+        if (combo.input === document.activeElement) combo.refresh();
+      }
+    });
+  }
+  if (els.cfgFontFile) {
+    els.cfgFontFile.addEventListener("change", async () => {
+      const file = els.cfgFontFile.files?.[0];
+      if (!file) return;
+      try {
+        for (const face of [...document.fonts]) {
+          if (face.family === CUSTOM_FONT_FACE || face.family === `"${CUSTOM_FONT_FACE}"`) {
+            document.fonts.delete(face);
+          }
+        }
+        const buffer = await file.arrayBuffer();
+        const face = new FontFace(CUSTOM_FONT_FACE, buffer);
+        await face.load();
+        document.fonts.add(face);
+        customFontLoaded = true;
+        _imguiToCssFontByFamily.delete(CUSTOM_FONT_FACE);
+        state.style.font = `fonts/${file.name}`;
+        if (els.cfgFont) els.cfgFont.value = state.style.font;
+        textWidthCache.clear();
+        applyThemeFromState();
+        render();
+      } catch (err) {
+        customFontLoaded = false;
+        alert(t("fontFileBad"));
+        console.warn(err);
+      } finally {
+        els.cfgFontFile.value = "";
+      }
+    });
+  }
 
   document.addEventListener("keydown", (e) => {
-    if (document.activeElement.tagName === "INPUT" || document.activeElement.tagName === "SELECT") {
+    if (
+      document.activeElement.tagName === "INPUT" ||
+      document.activeElement.tagName === "SELECT" ||
+      document.activeElement.tagName === "TEXTAREA"
+    ) {
       return;
     }
     const mod = e.ctrlKey || e.metaKey;
