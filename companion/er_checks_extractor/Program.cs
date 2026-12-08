@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using ErChecksExtractor;
 using SoulsFormats;
 using SoulsFormats.Cryptography;
 
@@ -17,6 +18,10 @@ if (args.Length > 0 && args[0] == "--probe-item")
 {
     return ProbeItem(args);
 }
+if (args.Length > 0 && args[0] == "--probe-npc")
+{
+    return ProbeNpc.Run(args);
+}
 
 return ExtractRuntimeFlags(args);
 
@@ -25,7 +30,7 @@ static int ExtractRuntimeFlags(string[] args)
     if (args.Length < 3)
     {
         Console.Error.WriteLine(
-            "Usage: er_checks_extractor <regulation.bin> <checks.toml> <out lot_flags.toml> [oodle_dir] [--goods goods.toml] [--layout layout.toml|--layouts layouts_dir]");
+            "Usage: er_checks_extractor <regulation.bin> <checks.toml> <out lot_flags.toml> [oodle_dir] [--goods goods.toml] [--layout layout.toml|--layouts layouts_dir] [--boss-swaps-out boss_swaps.toml]");
         return 1;
     }
 
@@ -124,6 +129,27 @@ static int ExtractRuntimeFlags(string[] args)
     File.WriteAllText(outPath, sb.ToString());
     Console.WriteLine(
         $"Wrote {outPath}: {resolved} resolved, {untraceable} untraceable, {missing} missing (of {distinct.Count} check lots + {historicGoods.Count} historic goods).");
+
+    // Enemy-randomizer boss swaps: read the mod's MSB map files (best-effort; no-ops for vanilla).
+    if (!string.IsNullOrWhiteSpace(options.BossSwapsOut))
+    {
+        if (EnsureOodleDll(Path.GetDirectoryName(Path.GetFullPath(regPath)) ?? ".", options.OodleDir))
+        {
+            try
+            {
+                BossSwaps.TryWrite(regPath, options.BossSwapsOut, hash);
+            }
+            catch (Exception e)
+            {
+                Console.Error.WriteLine($"warn: boss swaps resolution failed: {e.Message}");
+            }
+        }
+        else
+        {
+            Console.Error.WriteLine("warn: no oo2core_*.dll for boss swaps; skipping");
+        }
+    }
+
     return 0;
 }
 
@@ -683,6 +709,7 @@ static ExtractOptions ParseOptions(string[] args, int start)
 {
     string? oodleDir = null;
     string? goodsPath = null;
+    string? bossSwapsOut = null;
     var layoutPaths = new List<string>();
     for (var i = start; i < args.Length; i++)
     {
@@ -697,13 +724,16 @@ static ExtractOptions ParseOptions(string[] args, int start)
             case "--layouts" when i + 1 < args.Length:
                 layoutPaths.AddRange(ResolveLayoutPaths(args[++i]));
                 break;
+            case "--boss-swaps-out" when i + 1 < args.Length:
+                bossSwapsOut = args[++i];
+                break;
             default:
                 if (oodleDir is null)
                     oodleDir = args[i];
                 break;
         }
     }
-    return new ExtractOptions(oodleDir, goodsPath, layoutPaths);
+    return new ExtractOptions(oodleDir, goodsPath, layoutPaths, bossSwapsOut);
 }
 
 static List<string> ResolveLayoutPaths(string path)
@@ -847,4 +877,9 @@ readonly record struct RuntimeGood(string Key, int ItemId, int Category);
 
 readonly record struct ItemLots(PARAM? Map, PARAM? Enemy);
 
-readonly record struct ExtractOptions(string? OodleDir, string? GoodsPath, List<string> LayoutPaths);
+readonly record struct ExtractOptions(
+    string? OodleDir,
+    string? GoodsPath,
+    List<string> LayoutPaths,
+    string? BossSwapsOut
+);

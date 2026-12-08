@@ -1792,3 +1792,26 @@ subregions = [2800, 4002, 6860]
 [[region]]
 name = """Enir-Ilim"""
 subregions = [2001]
+
+# Source-only aliases: multi-phase bosses the enemy randomizer can place as a single phase or
+# component (a distinct enemy from its tracked arena). Names only — these are NOT checklist bosses
+# and do not affect any count. Keyed by the phase/component entity id emitted in boss_swaps.toml.
+[[alias]]
+id = 13000801
+name = """Beast Clergyman"""
+
+[[alias]]
+id = 14000801
+name = """Rennala (phase 1)"""
+
+[[alias]]
+id = 19000810
+name = """Radagon of the Golden Order"""
+
+[[alias]]
+id = 16000801
+name = """God-Devouring Serpent"""
+
+[[alias]]
+id = 1052520801
+name = """Fire Giant (phase 1)"""

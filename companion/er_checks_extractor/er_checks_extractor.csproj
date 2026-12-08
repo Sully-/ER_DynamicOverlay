@@ -52,6 +52,14 @@
     <EmbeddedResource Include="..\..\crates\er_game_state\tables\goods.toml">
       <LogicalName>goods.toml</LogicalName>
     </EmbeddedResource>
+    <!-- Vanilla arena reference (flag_id;msb_entity_id;model;boss): lets the tool name enemy-rando
+         boss swaps read from the mod's MSB map files. -->
+    <EmbeddedResource Include="..\..\crates\er_game_state\tables\boss_arena_ref.csv">
+      <LogicalName>boss_arena_ref.csv</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\crates\er_game_state\tables\boss_source_alias.csv">
+      <LogicalName>boss_source_alias.csv</LogicalName>
+    </EmbeddedResource>
   </ItemGroup>
 
 </Project>

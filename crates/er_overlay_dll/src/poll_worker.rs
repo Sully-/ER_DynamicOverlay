@@ -52,6 +52,8 @@ pub struct PollInputs {
     pub boss_panel_visible: bool,
     /// When false, skip building the checks panel section list (and global progress unless needed).
     pub checks_panel_visible: bool,
+    /// When false, skip building the real-boss panel rows.
+    pub real_boss_panel_visible: bool,
 }
 
 enum Command {
@@ -201,6 +203,7 @@ fn build(
         ViewModelBuildOptions {
             build_boss_panel: inputs.boss_panel_visible,
             build_checks_panel: inputs.checks_panel_visible,
+            build_real_boss_panel: inputs.real_boss_panel_visible,
         },
     );
     vm.plugin_metrics = plugins.poll_all(tick_ms);

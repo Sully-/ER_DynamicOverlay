@@ -106,6 +106,17 @@ pub struct OverlayConfig {
     /// default left-edge placement.
     #[serde(default)]
     pub checks_panel_layout: Option<String>,
+    /// Hotkey to toggle the "real bosses" panel (enemy randomizer): which bosses were actually
+    /// killed, whatever arena they were placed in (e.g. `"F10"`).
+    #[serde(default = "default_real_boss_panel_hotkey")]
+    pub real_boss_panel_hotkey: Option<String>,
+    /// Show the real-boss panel when the overlay starts.
+    #[serde(default)]
+    pub real_boss_panel_visible: bool,
+    /// Real-boss panel placement: `x,y,width,height` (pixels or `%`). Use `auto` or omit for the
+    /// default right-edge placement (same as the boss panel).
+    #[serde(default)]
+    pub real_boss_panel_layout: Option<String>,
     /// Show the overlay when the DLL starts (toggle at runtime with `hide_all_hotkey`).
     #[serde(default = "default_true")]
     pub overlay_visible: bool,
@@ -165,6 +176,10 @@ fn default_boss_panel_hotkey() -> Option<String> {
 
 fn default_checks_panel_hotkey() -> Option<String> {
     Some("F6".into())
+}
+
+fn default_real_boss_panel_hotkey() -> Option<String> {
+    Some("F10".into())
 }
 
 fn default_layout_section_hotkey() -> Option<String> {
@@ -244,6 +259,9 @@ impl Default for OverlayConfig {
             checks_panel_expand_all_regions: false,
             checks_panel_visible: false,
             checks_panel_layout: None,
+            real_boss_panel_hotkey: default_real_boss_panel_hotkey(),
+            real_boss_panel_visible: false,
+            real_boss_panel_layout: None,
             overlay_visible: true,
             keep_overlay_focus: true,
             challenge: ChallengeConfig::default(),
@@ -292,6 +310,17 @@ impl OverlayConfig {
                     );
                 }
                 self.checks_panel_layout = None;
+            }
+        }
+        if let Some(ref raw) = self.real_boss_panel_layout {
+            if parse_panel_layout(raw).is_none() && !raw.trim().is_empty() {
+                if !raw.trim().eq_ignore_ascii_case("auto") {
+                    warn!(
+                        "Invalid real_boss_panel_layout {:?}, falling back to auto placement",
+                        raw
+                    );
+                }
+                self.real_boss_panel_layout = None;
             }
         }
     }

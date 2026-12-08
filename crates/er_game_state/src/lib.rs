@@ -1,3 +1,4 @@
+mod boss_swaps;
 mod boss_table;
 mod checks_table;
 mod inventory;
@@ -22,10 +23,15 @@ mod rva_scan;
 #[cfg(feature = "game")]
 mod screen_state;
 
+pub use boss_swaps::{
+    arena_refs, boss_swaps_loaded, boss_swaps_regulation_hash, clear_boss_swaps,
+    english_boss_for_model, load_boss_swaps_from_path, model_owner_flag, parse_boss_swaps,
+    reload_boss_swaps_if_modified, swap_for_flag, ArenaRef, SwapEntry,
+};
 pub use boss_table::{
-    active_boss_locale, bosses_total_count, load_boss_table_from_path, normalize_locale_id,
-    reload_boss_table_if_modified, resolve_boss_table_path, resolve_locale_id, BossTableData,
-    DEFAULT_LOCALE_ID,
+    active_boss_locale, boss_alias_name, bosses_total_count, load_boss_table_from_path,
+    normalize_locale_id, reload_boss_table_if_modified, resolve_boss_table_path, resolve_locale_id,
+    BossTableData, DEFAULT_LOCALE_ID,
 };
 pub use checks_table::{
     active_checks_locale, checks_base_count, checks_dlc_count, checks_in_region,

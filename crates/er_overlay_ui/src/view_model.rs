@@ -1,10 +1,11 @@
 use std::collections::{HashMap, HashSet};
 
 use er_game_state::{
-    bosses_in_region, checks_base_count, checks_dlc_count, checks_in_region,
-    checks_region_label_for_subregion, checks_region_names, checks_seed_flags_loaded,
-    checks_total_count, effective_flag, good_by_key, group_names, group_progress, group_size,
-    item_equipped, item_owned, item_owned_historic, region_label_for_subregion, region_names,
+    arena_refs, boss_alias_name, boss_entries_full, boss_swaps_loaded, bosses_in_region,
+    checks_base_count, checks_dlc_count, checks_in_region, checks_region_label_for_subregion,
+    checks_region_names, checks_seed_flags_loaded, checks_total_count, effective_flag,
+    english_boss_for_model, good_by_key, group_names, group_progress, group_size, item_equipped,
+    item_owned, item_owned_historic, region_label_for_subregion, region_names, swap_for_flag,
     CheckEntry, GameStateSource,
 };
 use er_overlay_common::{
@@ -52,6 +53,18 @@ pub struct BossPanelSection {
     pub header: String,
 }
 
+/// A row in the "real bosses" panel: a boss actually placed in some arena this seed (enemy
+/// randomizer), killed when that arena's defeat flag is set.
+#[derive(Debug, Clone)]
+pub struct RealBossRow {
+    /// Localized name of the boss actually placed in the arena this seed.
+    pub real_name: String,
+    /// Kill state, read from the hosting arena's defeat flag (same flag the checklist uses).
+    pub killed: Option<bool>,
+    /// Whether the boss sits in another boss's arena (an actual randomizer swap).
+    pub swapped: bool,
+}
+
 #[derive(Debug, Clone)]
 pub struct CheckPanelRow {
     pub name: String,
@@ -82,6 +95,7 @@ pub struct CheckPanelSection {
 pub struct ViewModelBuildOptions {
     pub build_boss_panel: bool,
     pub build_checks_panel: bool,
+    pub build_real_boss_panel: bool,
 }
 
 impl Default for ViewModelBuildOptions {
@@ -89,6 +103,7 @@ impl Default for ViewModelBuildOptions {
         Self {
             build_boss_panel: true,
             build_checks_panel: true,
+            build_real_boss_panel: true,
         }
     }
 }
@@ -127,6 +142,12 @@ pub struct OverlayViewModel {
     pub checks_panel_title: String,
     /// Whether a per-seed flag mapping is loaded (regulation parsed). Surfaced in the panel.
     pub checks_seed_active: bool,
+    /// Real bosses (enemy randomizer), sorted by boss name.
+    pub real_boss_rows: Vec<RealBossRow>,
+    pub real_boss_killed: u32,
+    pub real_boss_total: u32,
+    /// Whether a per-seed boss-swap mapping is loaded (rando MSBs parsed).
+    pub real_boss_seed_active: bool,
     pub challenge: ChallengeSnapshot,
     /// Latest reading of every accepted plugin metric. Empty when no plugin is loaded.
     /// Built-in metrics, groups and tracked goods always win over a plugin id.
@@ -231,6 +252,78 @@ fn build_all_region_sections(
     }
 
     (sections, killed_total, boss_total)
+}
+
+/// Sort key ignoring the checklist's leading `[n] ` tag, so rows sort by the boss name itself.
+fn boss_sort_key(name: &str) -> String {
+    let bare = name
+        .strip_prefix('[')
+        .and_then(|rest| rest.split_once("] "))
+        .map_or(name, |(_, bare)| bare);
+    bare.to_lowercase()
+}
+
+/// Builds the "real boss" rows: for each checklist arena, the boss actually placed there this seed,
+/// killed when the arena's defeat flag is set. Without a loaded swap mapping (vanilla / no rando),
+/// each arena resolves to its own boss, so the list is still a useful name-sorted checklist.
+fn build_real_boss_rows(source: &dyn GameStateSource) -> (Vec<RealBossRow>, u32, u32, bool) {
+    let table = boss_entries_full();
+    let name_by_flag: HashMap<u32, &str> = table
+        .bosses
+        .iter()
+        .map(|b| (b.flag_id, b.name.as_str()))
+        .collect();
+    let seed_active = boss_swaps_loaded();
+
+    let mut rows = Vec::with_capacity(arena_refs().len());
+    let mut killed = 0u32;
+    for aref in arena_refs() {
+        let is_killed = source.get_flag(aref.flag_id);
+        if is_killed == Some(true) {
+            killed += 1;
+        }
+        let arena_name = name_by_flag
+            .get(&aref.flag_id)
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| aref.boss_en.clone());
+
+        let (real_name, swapped) = match swap_for_flag(aref.flag_id) {
+            Some(entry) => {
+                // The companion has already disambiguated humanoids (c0000) via CharaInitID into a
+                // source arena flag.
+                let name = entry
+                    .boss_flag
+                    .and_then(|f| {
+                        name_by_flag
+                            .get(&f)
+                            .map(|s| s.to_string())
+                            // Source-only aliases (phase/component bosses) aren't in the checklist.
+                            .or_else(|| boss_alias_name(f))
+                    })
+                    .or_else(|| {
+                        entry
+                            .model
+                            .as_deref()
+                            .and_then(english_boss_for_model)
+                            .map(str::to_string)
+                    })
+                    .or_else(|| entry.model.clone())
+                    .unwrap_or(arena_name);
+                (name, entry.swapped)
+            }
+            None => (arena_name, false),
+        };
+
+        rows.push(RealBossRow {
+            real_name,
+            killed: is_killed,
+            swapped,
+        });
+    }
+
+    rows.sort_by_key(|r| boss_sort_key(&r.real_name));
+    let total = rows.len() as u32;
+    (rows, killed, total, seed_active)
 }
 
 fn check_rows_for_region(
@@ -440,6 +533,10 @@ pub fn empty_view_model(
         checks_current_region: None,
         checks_panel_title: "Checks".to_string(),
         checks_seed_active: false,
+        real_boss_rows: Vec::new(),
+        real_boss_killed: 0,
+        real_boss_total: bosses_total,
+        real_boss_seed_active: false,
         challenge: ChallengeSnapshot::default(),
         plugin_metrics: HashMap::new(),
     }
@@ -581,6 +678,13 @@ pub fn build_view_model_with(
         checks_seed_active,
     );
 
+    let (real_boss_rows, real_boss_killed, real_boss_total, real_boss_seed_active) =
+        if options.build_real_boss_panel {
+            build_real_boss_rows(source)
+        } else {
+            (Vec::new(), 0, source.bosses_total(), boss_swaps_loaded())
+        };
+
     OverlayViewModel {
         igt: source.get_igt(),
         bosses_killed: source.get_killed_boss_count(),
@@ -611,6 +715,10 @@ pub fn build_view_model_with(
         checks_current_region,
         checks_panel_title,
         checks_seed_active,
+        real_boss_rows,
+        real_boss_killed,
+        real_boss_total,
+        real_boss_seed_active,
         challenge,
         plugin_metrics: HashMap::new(),
     }
@@ -655,5 +763,85 @@ mod tests {
             er_game_state::bosses_total_count() as u32
         );
         assert!(vm.boss_panel_sections.iter().any(|s| s.is_current));
+    }
+
+    /// Mock whose event flags are driven by a set, everything else delegated to `MockGameState`.
+    struct FlagSource {
+        inner: MockGameState,
+        set_flags: HashSet<u32>,
+    }
+
+    impl GameStateSource for FlagSource {
+        fn get_igt(&self) -> Option<GameTime> {
+            self.inner.get_igt()
+        }
+        fn get_death_count(&self) -> Option<u32> {
+            self.inner.get_death_count()
+        }
+        fn get_ng_cycle(&self) -> Option<u32> {
+            self.inner.get_ng_cycle()
+        }
+        fn get_scadutree_blessing(&self) -> Option<u32> {
+            self.inner.get_scadutree_blessing()
+        }
+        fn get_killed_boss_count(&self) -> Option<u32> {
+            self.inner.get_killed_boss_count()
+        }
+        fn get_goods_quantity(&self, item_id: u32) -> Option<u32> {
+            self.inner.get_goods_quantity(item_id)
+        }
+        fn has_item(&self, item_id: u32, category: er_game_state::ItemKind) -> Option<bool> {
+            self.inner.has_item(item_id, category)
+        }
+        fn is_item_equipped(
+            &self,
+            item_id: u32,
+            category: er_game_state::ItemKind,
+        ) -> Option<bool> {
+            self.inner.is_item_equipped(item_id, category)
+        }
+        fn get_flag(&self, flag_id: u32) -> Option<bool> {
+            Some(self.set_flags.contains(&flag_id))
+        }
+        fn get_current_subregion_id(&self) -> Option<u32> {
+            self.inner.get_current_subregion_id()
+        }
+        fn get_status(&self) -> GameStateDiagnostics {
+            self.inner.get_status()
+        }
+        fn bosses_total(&self) -> u32 {
+            self.inner.bosses_total()
+        }
+    }
+
+    #[test]
+    fn real_boss_killed_in_another_arena_is_marked_by_its_own_name() {
+        const MARGIT_ARENA: u32 = 10000850;
+        const RADAGON_ALIAS: u32 = 19000810;
+        let path = std::env::temp_dir().join("er_overlay_test_real_boss_swaps.toml");
+        std::fs::write(
+            &path,
+            format!("[swaps]\n{MARGIT_ARENA} = {{ boss = {RADAGON_ALIAS}, swapped = true }}\n"),
+        )
+        .unwrap();
+        assert!(er_game_state::load_boss_swaps_from_path(&path));
+
+        let source = FlagSource {
+            inner: MockGameState::default(),
+            set_flags: HashSet::from([MARGIT_ARENA]),
+        };
+        let (rows, killed, _, seed_active) = build_real_boss_rows(&source);
+        er_game_state::clear_boss_swaps();
+        let _ = std::fs::remove_file(&path);
+
+        assert!(seed_active);
+        assert_eq!(killed, 1);
+        let radagon = rows
+            .iter()
+            .find(|r| r.real_name == "Radagon of the Golden Order")
+            .expect("Radagon row");
+        assert_eq!(radagon.killed, Some(true));
+        assert!(radagon.swapped);
+        assert!(!rows.iter().any(|r| r.real_name.contains("Margit")));
     }
 }

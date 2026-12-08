@@ -27,6 +27,9 @@ pub struct BossTableData {
     pub bosses: Vec<BossEntry>,
     pub region_names: Vec<String>,
     pub subregion_to_region: HashMap<u32, String>,
+    /// Localized names for source-only aliases (multi-phase / component bosses the enemy randomizer
+    /// can place). Not part of `bosses` — purely for naming, never counted or listed.
+    pub alias_names: HashMap<u32, String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -36,6 +39,14 @@ struct BossTableFile {
     #[serde(default)]
     region: Vec<RegionRow>,
     boss: Vec<BossRow>,
+    #[serde(default)]
+    alias: Vec<AliasRow>,
+}
+
+#[derive(Debug, Deserialize)]
+struct AliasRow {
+    id: u32,
+    name: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -128,11 +139,23 @@ pub fn parse_boss_table(raw: &str) -> Result<BossTableData, String> {
         }
     }
 
+    let alias_names = table
+        .alias
+        .into_iter()
+        .map(|a| (a.id, a.name))
+        .collect::<HashMap<_, _>>();
+
     Ok(BossTableData {
         bosses,
         region_names,
         subregion_to_region,
+        alias_names,
     })
+}
+
+/// Localized name of a source-only alias (multi-phase / component boss), if defined.
+pub fn boss_alias_name(id: u32) -> Option<String> {
+    boss_table().alias_names.get(&id).cloned()
 }
 
 pub fn boss_table() -> Arc<BossTableData> {
@@ -323,6 +346,18 @@ icon = "b"
             data.subregion_to_region.get(&6100).map(String::as_str),
             Some("Limgrave")
         );
+    }
+
+    #[test]
+    fn embedded_table_has_source_aliases() {
+        // Source-only aliases must be parsed but never counted as checklist bosses.
+        let data = parse_boss_table(EMBEDDED_BOSSES_TOML).unwrap();
+        assert_eq!(data.bosses.len(), 207);
+        assert_eq!(
+            data.alias_names.get(&13000801).map(String::as_str),
+            Some("Beast Clergyman")
+        );
+        assert!(!data.bosses.iter().any(|b| b.flag_id == 13000801));
     }
 
     #[test]

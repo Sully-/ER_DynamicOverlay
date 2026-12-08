@@ -78,9 +78,10 @@ Avec Elden Ring déjà lancé hors ligne, **double-cliquez sur `er_overlay_injec
 | `F8` | Changer de section de layout (`minimalist` → `extended` → `challenge`, …) |
 | `F7` | Afficher / masquer le panneau de checklist des boss |
 | `F6` | Afficher / masquer le panneau des checks (boss + checklist de loot, compatible randomizer) |
+| `F10` | Afficher / masquer le panneau des vrais boss (randomizer d'ennemis : boss réellement tués) |
 | `F9` | Afficher / masquer tout l'overlay |
 
-Le **panneau des boss**, le **panneau des checks** et la section de layout **extended** sont mutuellement exclusifs : en ouvrir un ferme les autres.
+Le **panneau des boss**, le **panneau des checks**, le **panneau des vrais boss** et la section de layout **extended** sont mutuellement exclusifs : en ouvrir un ferme les autres.
 
 Si quelque chose se passe mal, consultez `logs/er_injector.log` et `logs/er_overlay.log` dans le même dossier.
 
@@ -173,6 +174,7 @@ Lu à côté de la DLL et **rechargé à chaud toutes les 2 secondes** — vous 
 | `layout_section_hotkey` | string | `F8` | Parcourir les sections de layout, par exemple `"F8"`, `"Ctrl+Shift+F1"`. |
 | `boss_panel_hotkey` | string | `F7` | Afficher / masquer le panneau de checklist des boss. |
 | `checks_panel_hotkey` | string | `F6` | Afficher / masquer le panneau des checks (boss + checklist de loot). |
+| `real_boss_panel_hotkey` | string | `F10` | Afficher / masquer le panneau des vrais boss (randomizer d'ennemis). |
 | `hide_all_hotkey` | string | `F9` | Afficher / masquer tout l'overlay. |
 
 ### Panneaux boss & checks
@@ -186,6 +188,8 @@ Lu à côté de la DLL et **rechargé à chaud toutes les 2 secondes** — vous 
 | `checks_panel_visible` | bool | `false` | Afficher le panneau des checks au démarrage. Mutuellement exclusif avec le panneau des boss (boss gagne si les deux valent `true`). |
 | `checks_panel_scope` | enum | `current-region`* | `current-region` ou `all-regions`. |
 | `checks_panel_layout` | string | — | Panneau `x,y,width,height` (pixels ou `%`). Omettre ou `auto` = `"5, 10, 25%, 92%"` (aligné à gauche, miroir du panneau des boss). |
+| `real_boss_panel_visible` | bool | `false` | Afficher le panneau des vrais boss au démarrage. Le panneau des boss, puis celui des checks, gagnent s'ils valent aussi `true`. |
+| `real_boss_panel_layout` | string | — | Panneau `x,y,width,height` (pixels ou `%`). Omettre ou `auto` = `"-5, 10, 25%, 92%"` (aligné à droite, comme le panneau des boss). |
 | `regulation_path` | chemin | — | Chemin vers le `regulation.bin` que le jeu **charge** (votre randomizer / mod ModEngine). Active la résolution par seed des flags de loot randomisé. Vide/omis = flags vanilla. Voir [Panneau des checks](#panneau-des-checks-compatible-randomizer). |
 | `checks_extractor_path` | chemin | — | Remplace l'emplacement de l'exe assistant. Omettre pour auto-détecter `companion/er_checks_extractor.exe` (puis `er_checks_extractor.exe`) à côté de la DLL. |
 

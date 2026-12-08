@@ -36,6 +36,8 @@ layout_section_hotkey = "F8"
 boss_panel_hotkey = "F7"
 # Toggle the checks panel (boss + loot checklist; left edge by default).
 checks_panel_hotkey = "F6"
+# Toggle the real-bosses panel (enemy randomizer: which bosses you actually killed).
+real_boss_panel_hotkey = "F10"
 # Show / hide the entire overlay (HUD + boss panel).
 hide_all_hotkey = "F9"
 
@@ -44,7 +46,7 @@ hide_all_hotkey = "F9"
 boss_panel_scope = "all-regions"
 # In all-regions mode, keep every region expanded all the time.
 boss_panel_expand_all_regions = false
-# Only one of boss / checks panels (or the extended layout) shows at a time.
+# Only one of boss / checks / real-bosses panels (or the extended layout) shows at a time.
 # Both false = start with just the HUD; open a panel in-game with F7 (boss) / F6 (checks).
 boss_panel_visible = false
 # Boss table: tables/<lang>/bosses.toml next to the DLL (hot-reloaded ~every 2 s).
@@ -77,6 +79,15 @@ checks_panel_visible = false
 # Path to the shipped extractor. Omit to auto-find companion/er_checks_extractor.exe
 # (then er_checks_extractor.exe) next to the DLL.
 # checks_extractor_path = "companion/er_checks_extractor.exe"
+
+# ── Real-bosses panel (enemy randomizer) ─────────────────────────────
+# The boss panel (F7) tracks arenas: with the enemy randomizer, killing Radagon in Margit's
+# arena ticks "Margit". This panel lists the boss actually killed instead ("Radagon").
+# It reads the randomized map files (map/mapstudio/*.msb.dcx) next to regulation_path; without
+# them each arena keeps its own boss. Toggle with real_boss_panel_hotkey (F10).
+real_boss_panel_visible = false
+# Placement (same syntax as boss_panel_layout). Default: right edge, full height.
+# real_boss_panel_layout = "-5, 10, 25%, 92%"
 
 # ── Diagnostics / logging ────────────────────────────────────────────
 # Write a log file to logs/er_overlay.log next to er_overlay.dll. Off by default.

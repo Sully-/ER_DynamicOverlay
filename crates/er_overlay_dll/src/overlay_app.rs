@@ -4,7 +4,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 use er_game_state::{
-    clear_checks_seed_flags, reload_boss_table_if_modified, reload_checks_flags_if_modified,
+    clear_boss_swaps, clear_checks_seed_flags, reload_boss_swaps_if_modified,
+    reload_boss_table_if_modified, reload_checks_flags_if_modified,
     reload_checks_table_if_modified, resolve_checks_table_path, resolve_locale_id, GameStateReader,
 };
 use er_overlay_common::{
@@ -14,7 +15,7 @@ use er_overlay_common::{
 };
 use er_overlay_ui::{
     empty_view_model, render_overlay, setup_overlay_fonts, BossPanelState, ChecksPanelState,
-    FrameTimingAccum, HudDragState, IconAtlas, OverlayFontMap,
+    FrameTimingAccum, HudDragState, IconAtlas, OverlayFontMap, RealBossPanelState,
 };
 use hudhook::{ImguiRenderLoop, MessageFilter, RenderContext};
 use imgui::{Context, Key, WindowHoveredFlags};
@@ -84,6 +85,8 @@ pub struct OverlayApp {
     boss_hotkey_raw: Option<String>,
     parsed_checks_hotkey: Option<HotkeyBinding>,
     checks_hotkey_raw: Option<String>,
+    parsed_real_boss_hotkey: Option<HotkeyBinding>,
+    real_boss_hotkey_raw: Option<String>,
     parsed_hide_all_hotkey: Option<HotkeyBinding>,
     hide_all_hotkey_raw: Option<String>,
     /// Last reason the section hotkey was inert, so the state is logged once per change instead of
@@ -92,12 +95,15 @@ pub struct OverlayApp {
     section_debounce: HotkeyDebounce,
     boss_debounce: HotkeyDebounce,
     checks_debounce: HotkeyDebounce,
+    real_boss_debounce: HotkeyDebounce,
     hide_all_debounce: HotkeyDebounce,
     show_overlay: bool,
     show_boss_panel: bool,
     boss_panel: BossPanelState,
     show_checks_panel: bool,
     checks_panel: ChecksPanelState,
+    show_real_boss_panel: bool,
+    real_boss_panel: RealBossPanelState,
     last_config_reload: Instant,
     /// Last observed mtime of `er_overlay.toml` — skip parse when unchanged.
     config_mtime: Option<SystemTime>,
@@ -128,6 +134,7 @@ pub struct OverlayApp {
     checks_table_mtime: Option<SystemTime>,
     active_checks_locale: Option<String>,
     checks_flags_mtime: Option<SystemTime>,
+    boss_swaps_mtime: Option<SystemTime>,
     /// `(mtime, len)` of the watched regulation.bin, to detect a new seed.
     regulation_sig: Option<(SystemTime, u64)>,
     /// Whether the "regulation.bin not found" report was already written for the current path.
@@ -158,6 +165,11 @@ impl OverlayApp {
         if checks_hotkey_raw.is_some() && parsed_checks_hotkey.is_none() {
             warn!("Invalid checks_panel_hotkey: {:?}", checks_hotkey_raw);
         }
+        let real_boss_hotkey_raw = config.real_boss_panel_hotkey.clone();
+        let parsed_real_boss_hotkey = real_boss_hotkey_raw.as_deref().and_then(parse_hotkey);
+        if real_boss_hotkey_raw.is_some() && parsed_real_boss_hotkey.is_none() {
+            warn!("Invalid real_boss_panel_hotkey: {:?}", real_boss_hotkey_raw);
+        }
         let hide_all_hotkey_raw = config.hide_all_hotkey.clone();
         let parsed_hide_all_hotkey = hide_all_hotkey_raw.as_deref().and_then(parse_hotkey);
         if hide_all_hotkey_raw.is_some() && parsed_hide_all_hotkey.is_none() {
@@ -167,9 +179,12 @@ impl OverlayApp {
         let boss_panel = BossPanelState::default();
         let show_boss_panel = config.boss_panel_visible;
         let checks_panel = ChecksPanelState::default();
-        // Boss / checks / extended are mutually exclusive, including at startup: if both panels
-        // are configured visible, the boss panel wins and checks stay hidden until toggled (F6).
+        let real_boss_panel = RealBossPanelState::default();
+        // Boss / checks / real-boss / extended are mutually exclusive, including at startup: if
+        // several panels are configured visible, the boss panel wins, then checks, then real bosses.
         let show_checks_panel = config.checks_panel_visible && !show_boss_panel;
+        let show_real_boss_panel =
+            config.real_boss_panel_visible && !show_boss_panel && !show_checks_panel;
         let show_overlay = config.overlay_visible;
         let icon_signature = Self::icon_signature_for(&config, layout.as_ref());
         let challenge =
@@ -217,18 +232,23 @@ impl OverlayApp {
             boss_hotkey_raw,
             parsed_checks_hotkey,
             checks_hotkey_raw,
+            parsed_real_boss_hotkey,
+            real_boss_hotkey_raw,
             parsed_hide_all_hotkey,
             hide_all_hotkey_raw,
             section_cycle_block: Some("startup"),
             section_debounce: HotkeyDebounce::default(),
             boss_debounce: HotkeyDebounce::default(),
             checks_debounce: HotkeyDebounce::default(),
+            real_boss_debounce: HotkeyDebounce::default(),
             hide_all_debounce: HotkeyDebounce::default(),
             show_overlay,
             show_boss_panel,
             boss_panel,
             show_checks_panel,
             checks_panel,
+            show_real_boss_panel,
+            real_boss_panel,
             last_config_reload: Instant::now(),
             config_mtime,
             layout_mtime,
@@ -258,6 +278,7 @@ impl OverlayApp {
                     start_flag: 0,
                     boss_panel_visible: false,
                     checks_panel_visible: false,
+                    real_boss_panel_visible: false,
                 },
                 plugins,
             ),
@@ -266,6 +287,7 @@ impl OverlayApp {
             checks_table_mtime,
             active_checks_locale,
             checks_flags_mtime: None,
+            boss_swaps_mtime: None,
             regulation_sig: None,
             regulation_missing_reported: false,
             extractor_running: Arc::new(AtomicBool::new(false)),
@@ -277,17 +299,23 @@ impl OverlayApp {
         app.maybe_sync_checks();
         app.push_poll_inputs();
         info!(
-            "OverlayApp built: layout={}, overlay_visible={}, boss_panel={}, checks_panel={}",
+            "OverlayApp built: layout={}, overlay_visible={}, boss_panel={}, checks_panel={}, \
+             real_boss_panel={}",
             app.layout.as_ref().map(|_| "loaded").unwrap_or("none"),
             app.show_overlay,
             app.show_boss_panel,
-            app.show_checks_panel
+            app.show_checks_panel,
+            app.show_real_boss_panel
         );
         // A hotkey missing from the config resolves to `None` and is then silently dead, so the
         // resolved set has to be visible in the log to triage "key X does nothing" reports.
         info!(
-            "Hotkeys: section={:?}, boss={:?}, checks={:?}, hide_all={:?}",
-            app.hotkey_raw, app.boss_hotkey_raw, app.checks_hotkey_raw, app.hide_all_hotkey_raw
+            "Hotkeys: section={:?}, boss={:?}, checks={:?}, real_boss={:?}, hide_all={:?}",
+            app.hotkey_raw,
+            app.boss_hotkey_raw,
+            app.checks_hotkey_raw,
+            app.real_boss_hotkey_raw,
+            app.hide_all_hotkey_raw
         );
         app
     }
@@ -324,6 +352,9 @@ impl OverlayApp {
             start_flag: self.config.challenge.start_flag,
             boss_panel_visible: self.show_overlay && self.show_boss_panel && section_allows,
             checks_panel_visible: self.show_overlay && self.show_checks_panel && section_allows,
+            real_boss_panel_visible: self.show_overlay
+                && self.show_real_boss_panel
+                && section_allows,
         }
     }
 
@@ -406,6 +437,15 @@ impl OverlayApp {
             }
         }
 
+        let real_boss_raw = self.config.real_boss_panel_hotkey.clone();
+        if self.real_boss_hotkey_raw.as_ref() != real_boss_raw.as_ref() {
+            self.real_boss_hotkey_raw = real_boss_raw.clone();
+            self.parsed_real_boss_hotkey = real_boss_raw.as_deref().and_then(parse_hotkey);
+            if real_boss_raw.is_some() && self.parsed_real_boss_hotkey.is_none() {
+                warn!("Invalid real_boss_panel_hotkey: {:?}", real_boss_raw);
+            }
+        }
+
         let hide_raw = self.config.hide_all_hotkey.clone();
         if self.hide_all_hotkey_raw.as_ref() != hide_raw.as_ref() {
             self.hide_all_hotkey_raw = hide_raw.clone();
@@ -482,8 +522,10 @@ impl OverlayApp {
             self.show_boss_panel = !self.show_boss_panel;
             self.show_overlay = true;
             if opening {
-                // Boss / checks / extended are mutually exclusive: opening boss closes checks.
+                // Boss / checks / real-boss / extended are mutually exclusive: opening boss closes
+                // the other panels.
                 self.show_checks_panel = false;
+                self.show_real_boss_panel = false;
                 self.section_state.active_index = self.compact_layout_section_index();
                 self.boss_panel.on_reopened();
             }
@@ -504,12 +546,37 @@ impl OverlayApp {
             self.show_checks_panel = !self.show_checks_panel;
             self.show_overlay = true;
             if opening {
-                // Boss / checks / extended are mutually exclusive: opening checks closes boss.
+                // Boss / checks / real-boss / extended are mutually exclusive: opening checks
+                // closes the other panels.
                 self.show_boss_panel = false;
+                self.show_real_boss_panel = false;
                 self.section_state.active_index = self.compact_layout_section_index();
                 self.checks_panel.on_reopened();
             }
             debug!("Checks panel toggled: {}", self.show_checks_panel);
+        }
+    }
+
+    fn maybe_toggle_real_boss_panel(&mut self, ui: &imgui::Ui) {
+        let Some(hk) = self.parsed_real_boss_hotkey else {
+            return;
+        };
+        if !modifiers_match(ui, hk) {
+            return;
+        }
+        let key = overlay_key_to_imgui(hk.key);
+        if ui.is_key_pressed_no_repeat(key) && self.real_boss_debounce.accept() {
+            let opening = !self.show_real_boss_panel;
+            self.show_real_boss_panel = !self.show_real_boss_panel;
+            self.show_overlay = true;
+            if opening {
+                // Boss / checks / real-boss / extended are mutually exclusive: opening real bosses
+                // closes the other panels.
+                self.show_boss_panel = false;
+                self.show_checks_panel = false;
+                self.section_state.active_index = self.compact_layout_section_index();
+            }
+            debug!("Real boss panel toggled: {}", self.show_real_boss_panel);
         }
     }
 
@@ -552,6 +619,10 @@ impl OverlayApp {
         if self.show_checks_panel {
             self.show_checks_panel = false;
             debug!("Checks panel hidden (extended layout)");
+        }
+        if self.show_real_boss_panel {
+            self.show_real_boss_panel = false;
+            debug!("Real boss panel hidden (extended layout)");
         }
     }
 
@@ -663,12 +734,19 @@ impl OverlayApp {
                     legacy_flags_path
                 };
                 let _ = reload_checks_flags_if_modified(&flags_path, &mut self.checks_flags_mtime);
+                let _ = reload_boss_swaps_if_modified(
+                    &base.join("boss_swaps.toml"),
+                    &mut self.boss_swaps_mtime,
+                );
             }
             None => {
-                // No regulation configured: ensure dynamic checks use their vanilla flags.
+                // No regulation configured: dynamic checks and real-boss rows fall back to vanilla.
                 self.regulation_sig = None;
                 if clear_checks_seed_flags() {
                     self.checks_flags_mtime = None;
+                }
+                if clear_boss_swaps() {
+                    self.boss_swaps_mtime = None;
                 }
             }
         }
@@ -722,6 +800,7 @@ impl OverlayApp {
             }
         };
         let out_path = base.join("lot_flags.toml");
+        let boss_swaps_out = base.join("boss_swaps.toml");
         let goods_toml = base.join("tables").join("goods.toml");
         let layout_path = resolve_layout_path(base, self.config.layout_file.as_deref());
         let regulation = regulation.to_path_buf();
@@ -751,6 +830,8 @@ impl OverlayApp {
                 if let Some(layout) = layout_path.as_deref() {
                     cmd.arg("--layout").arg(layout);
                 }
+                // Best-effort: the extractor skips this when the mod ships no map/mapstudio folder.
+                cmd.arg("--boss-swaps-out").arg(&boss_swaps_out);
                 let command = format!("{cmd:?}");
                 let report = match cmd.output() {
                     Ok(out) => {
@@ -1123,16 +1204,19 @@ impl ImguiRenderLoop for OverlayApp {
             self.show_overlay,
             self.show_boss_panel,
             self.show_checks_panel,
+            self.show_real_boss_panel,
             self.section_state.active_index,
         );
         self.maybe_toggle_overlay_visibility(ui);
         self.maybe_cycle_section(ui);
         self.maybe_toggle_boss_panel(ui);
         self.maybe_toggle_checks_panel(ui);
+        self.maybe_toggle_real_boss_panel(ui);
         let visibility_after = (
             self.show_overlay,
             self.show_boss_panel,
             self.show_checks_panel,
+            self.show_real_boss_panel,
             self.section_state.active_index,
         );
         if visibility_before != visibility_after {
@@ -1168,6 +1252,7 @@ impl ImguiRenderLoop for OverlayApp {
         let section_allows = self.section_allows_boss_panel(self.section_state.active_index);
         let show_boss_panel = self.show_boss_panel && section_allows;
         let show_checks_panel = self.show_checks_panel && section_allows;
+        let show_real_boss_panel = self.show_real_boss_panel && section_allows;
         let timing_snapshot = self.frame_timing.snapshot();
         let atlas = if self.config.use_item_icons && self.icon_atlas.is_loaded() {
             Some(&self.icon_atlas)
@@ -1189,6 +1274,8 @@ impl ImguiRenderLoop for OverlayApp {
             &mut self.boss_panel,
             show_checks_panel,
             &mut self.checks_panel,
+            show_real_boss_panel,
+            &mut self.real_boss_panel,
             Some(&timing_snapshot),
         );
         let draw_dt = t2.elapsed();
@@ -1199,8 +1286,10 @@ impl ImguiRenderLoop for OverlayApp {
                 WindowHoveredFlags::ANY_WINDOW
                     | WindowHoveredFlags::ALLOW_WHEN_BLOCKED_BY_ACTIVE_ITEM,
             );
-            let interactive_visible =
-                show_boss_panel || show_checks_panel || self.config.show_debug;
+            let interactive_visible = show_boss_panel
+                || show_checks_panel
+                || show_real_boss_panel
+                || self.config.show_debug;
             self.set_menu_cursor_if_changed(interactive_visible || imgui_hovered);
         }
         let cursor_dt = t3.elapsed();

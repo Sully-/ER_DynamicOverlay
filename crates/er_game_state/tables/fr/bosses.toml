@@ -1790,3 +1790,27 @@ subregions = [2800, 4002, 6860]
 [[region]]
 name = """Enir-Ilim"""
 subregions = [2001]
+
+# Alias sources uniquement : boss multi-phases que le randomizer peut placer en une seule phase ou
+# composante (un ennemi distinct de son arene suivie). Noms seulement — ce ne sont PAS des boss de
+# la checklist et n'affectent aucun compteur. Cle = id de l'entite phase/composante ecrit dans
+# boss_swaps.toml.
+[[alias]]
+id = 13000801
+name = """Prêtre-bête"""
+
+[[alias]]
+id = 14000801
+name = """Rennala (phase 1)"""
+
+[[alias]]
+id = 19000810
+name = """Radagon de l'Ordre d'or"""
+
+[[alias]]
+id = 16000801
+name = """Serpent dévoreur de dieux"""
+
+[[alias]]
+id = 1052520801
+name = """Géant de feu (phase 1)"""

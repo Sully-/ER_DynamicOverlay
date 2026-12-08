@@ -15,6 +15,7 @@ use crate::hud_window::{
 };
 use crate::icon_atlas::IconAtlas;
 use crate::layout_engine::render_layout_dashboard;
+use crate::real_boss_panel::{render_real_boss_panel, RealBossPanelState};
 use crate::view_model::OverlayViewModel;
 
 #[allow(clippy::too_many_arguments)]
@@ -31,6 +32,8 @@ pub fn render_overlay(
     boss_panel: &mut BossPanelState,
     show_checks_panel: bool,
     checks_panel: &mut ChecksPanelState,
+    show_real_boss_panel: bool,
+    real_boss_panel: &mut RealBossPanelState,
     frame_timing: Option<&FrameTimingSnapshot>,
 ) {
     let hud_anchor = layout.as_ref().map(|layout| {
@@ -66,6 +69,18 @@ pub fn render_overlay(
             style,
             vm,
             checks_panel,
+            hud_anchor,
+            border_radius,
+        );
+    }
+
+    if show_real_boss_panel {
+        render_real_boss_panel(
+            ui,
+            config,
+            style,
+            vm,
+            real_boss_panel,
             hud_anchor,
             border_radius,
         );

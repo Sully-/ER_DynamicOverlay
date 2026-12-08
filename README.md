@@ -78,9 +78,10 @@ With Elden Ring already running offline, **double-click `er_overlay_injector.exe
 | `F8` | Switch layout section (`minimalist` → `extended` → `challenge`, …) |
 | `F7` | Toggle the boss checklist panel |
 | `F6` | Toggle the checks panel (boss + loot checklist, randomizer-aware) |
+| `F10` | Toggle the real-bosses panel (enemy randomizer: bosses actually killed) |
 | `F9` | Show / hide the entire overlay |
 
-The **boss panel**, the **checks panel** and the **extended** layout section are mutually exclusive: opening one closes the others.
+The **boss panel**, the **checks panel**, the **real-bosses panel** and the **extended** layout section are mutually exclusive: opening one closes the others.
 
 If something goes wrong, check `logs/er_injector.log` and `logs/er_overlay.log` in the same folder.
 
@@ -173,6 +174,7 @@ Read next to the DLL and **hot-reloaded every 2 seconds** — you can edit it wh
 | `layout_section_hotkey` | string | `F8` | Cycle through layout sections, e.g. `"F8"`, `"Ctrl+Shift+F1"`. |
 | `boss_panel_hotkey` | string | `F7` | Toggle the boss checklist panel. |
 | `checks_panel_hotkey` | string | `F6` | Toggle the checks panel (boss + loot checklist). |
+| `real_boss_panel_hotkey` | string | `F10` | Toggle the real-bosses panel (enemy randomizer). |
 | `hide_all_hotkey` | string | `F9` | Show / hide the entire overlay. |
 
 ### Boss & checks panels
@@ -186,6 +188,8 @@ Read next to the DLL and **hot-reloaded every 2 seconds** — you can edit it wh
 | `checks_panel_visible` | bool | `false` | Show the checks panel at startup. Mutually exclusive with the boss panel (boss wins if both are `true`). |
 | `checks_panel_scope` | enum | `current-region`* | `current-region` or `all-regions`. |
 | `checks_panel_layout` | string | — | Panel `x,y,width,height` (pixels or `%`). Omit or `auto` = `"5, 10, 25%, 92%"` (left-aligned, mirrors the boss panel). |
+| `real_boss_panel_visible` | bool | `false` | Show the real-bosses panel at startup. The boss panel, then the checks panel, win if also `true`. |
+| `real_boss_panel_layout` | string | — | Panel `x,y,width,height` (pixels or `%`). Omit or `auto` = `"-5, 10, 25%, 92%"` (right-aligned, like the boss panel). |
 | `regulation_path` | path | — | Path to the `regulation.bin` the game **loads** (your randomizer / ModEngine mod). Enables per-seed resolution of randomized loot flags. Empty/omitted = vanilla flags. See [Checks panel](#checks-panel-randomizer-aware). |
 | `checks_extractor_path` | path | — | Override the helper exe location. Omit to auto-find `companion/er_checks_extractor.exe` (then `er_checks_extractor.exe`) next to the DLL. |
 
