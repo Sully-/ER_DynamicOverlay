@@ -21,6 +21,7 @@ Overlay Rust injecté dans un `eldenring.exe` **déjà lancé**, en **lecture se
 - [Configuration (`er_overlay.toml`)](#configuration-er_overlaytoml)
 - [Le tableau de bord : tuiles, modes de suivi et métriques](#le-tableau-de-bord--tuiles-modes-de-suivi-et-métriques)
 - [Panneau des checks (compatible randomizer)](#panneau-des-checks-compatible-randomizer)
+- [Panneau des vrais boss (randomizer d'ennemis)](#panneau-des-vrais-boss-randomizer-dennemis)
 - [Mode challenge](#mode-challenge)
 - [Éditeur de layout](#éditeur-de-layout)
 - [Dépannage](#dépannage)
@@ -190,7 +191,7 @@ Lu à côté de la DLL et **rechargé à chaud toutes les 2 secondes** — vous 
 | `checks_panel_layout` | string | — | Panneau `x,y,width,height` (pixels ou `%`). Omettre ou `auto` = `"5, 10, 25%, 92%"` (aligné à gauche, miroir du panneau des boss). |
 | `real_boss_panel_visible` | bool | `false` | Afficher le panneau des vrais boss au démarrage. Le panneau des boss, puis celui des checks, gagnent s'ils valent aussi `true`. |
 | `real_boss_panel_layout` | string | — | Panneau `x,y,width,height` (pixels ou `%`). Omettre ou `auto` = `"-5, 10, 25%, 92%"` (aligné à droite, comme le panneau des boss). |
-| `regulation_path` | chemin | — | Chemin vers le `regulation.bin` que le jeu **charge** (votre randomizer / mod ModEngine). Active la résolution par seed des flags de loot randomisé. Vide/omis = flags vanilla. Voir [Panneau des checks](#panneau-des-checks-compatible-randomizer). |
+| `regulation_path` | chemin | — | Chemin vers le `regulation.bin` que le jeu **charge** (votre randomizer / mod ModEngine). Active la résolution par seed des flags de loot randomisé et, avec le randomizer d'ennemis, des boss placés dans chaque arène. Vide/omis = vanilla. Voir [Panneau des checks](#panneau-des-checks-compatible-randomizer) et [Panneau des vrais boss](#panneau-des-vrais-boss-randomizer-dennemis). |
 | `checks_extractor_path` | chemin | — | Remplace l'emplacement de l'exe assistant. Omettre pour auto-détecter `companion/er_checks_extractor.exe` (puis `er_checks_extractor.exe`) à côté de la DLL. |
 
 \* Le `er_overlay.toml` fourni met `boss_panel_visible = false` et `checks_panel_scope = all-regions`.
@@ -302,6 +303,29 @@ Vous ne faites cela qu'une fois. Quand vous **changez de seed**, pointez simplem
 - Les boss et le loot de coffres utilisent des flags fixes, donc ils se cochent de la même manière avec ou sans randomizer. Seul le **loot au sol** nécessite l'étape de seed ci-dessus.
 - Si votre seed place un objet avec **aucun flag de suivi** sur un emplacement randomisé, la ligne est grisée et marquée **« Untraceable this seed »**. C'est normal, pas un bug : le jeu ne donne tout simplement rien à surveiller à l'overlay pour ce ramassage.
 - Pour revenir au suivi vanilla, videz ou supprimez `regulation_path`, puis enregistrez.
+
+## Panneau des vrais boss (randomizer d'ennemis)
+
+Le panneau des boss (`F7`) suit des **arènes** : chaque ligne se coche avec le flag de mort de l'arène. Le **randomizer d'ennemis** garde ce flag mais place un autre boss dans l'arène : tuez Radagon dans l'arène de Margit et `F7` coche **Margit**. Le panneau des vrais boss (`F10`) affiche le boss réellement tué : **Radagon**.
+
+### Utilisation
+
+1. **Renseignez `regulation_path`** avec le `regulation.bin` moddé, exactement comme pour le [panneau des checks](#panneau-des-checks-compatible-randomizer). Le randomizer d'ennemis doit avoir écrit ses fichiers de map **dans le même dossier** :
+
+   ```
+   <dossier du mod>\
+     regulation.bin            ← regulation_path pointe ici
+     map\mapstudio\*.msb.dcx   ← écrits par le randomizer d'ennemis
+   ```
+
+2. **Enregistrez `er_overlay.toml`.** Le `companion/er_checks_extractor.exe` fourni lit ces fichiers de map et écrit `boss_swaps.toml` à côté de la DLL ; l'overlay le recharge tout seul. Une nouvelle seed (nouveau `regulation.bin`) est prise en compte automatiquement.
+3. **Appuyez sur `F10`.** Les boss sont listés par nom en deux groupes, **Remaining** (restants) et **Killed** (tués). L'en-tête affiche **`[rando]`** quand le placement des boss de la seed est chargé, **`[vanilla]`** sinon.
+
+**Bon à savoir**
+
+- Le panneau n'indique jamais où se trouve un boss, seulement si vous l'avez tué. Un boss déplacé hors de sa propre arène est teinté en bleu clair.
+- Sans `regulation_path`, ou sans dossier `map\mapstudio` (item randomizer seul), chaque arène garde son propre boss : le panneau est alors une simple checklist des boss triée par nom (`[vanilla]`).
+- **L'en-tête reste sur `[vanilla]` avec le randomizer d'ennemis ?** Vérifiez que `map\mapstudio` est bien à côté du `regulation.bin` indiqué, et consultez `logs/er_checks_extractor.log`.
 
 ## Mode challenge
 

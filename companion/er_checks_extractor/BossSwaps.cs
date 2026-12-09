@@ -35,8 +35,9 @@ internal static partial class BossSwaps
     private readonly record struct Placed(string Model, int CharaInitId, int NpcParamId);
 
     /// <summary>
-    /// Reads the mod's map MSBs (sibling of regulation.bin) and writes boss_swaps.toml. No-ops
-    /// (writing nothing) when the mod ships no map/mapstudio folder — i.e. no enemy randomizer.
+    /// Reads the mod's map MSBs (sibling of regulation.bin) and writes boss_swaps.toml. When the
+    /// mod ships no map/mapstudio folder (no enemy randomizer), deletes any boss_swaps.toml left by
+    /// a previous seed so the overlay falls back to vanilla arenas.
     /// </summary>
     public static void TryWrite(string regulationPath, string outPath, string regulationHash)
     {
@@ -52,6 +53,10 @@ internal static partial class BossSwaps
         {
             Console.Error.WriteLine(
                 $"info: no map/mapstudio under {modRoot}; skipping boss swaps (no enemy rando)");
+            if (File.Exists(outPath))
+            {
+                File.Delete(outPath);
+            }
             return;
         }
 

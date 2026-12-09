@@ -21,6 +21,7 @@ A Rust overlay injected into an **already-running** `eldenring.exe`, **read-only
 - [Configuration (`er_overlay.toml`)](#configuration-er_overlaytoml)
 - [The dashboard: tiles, tracking modes and metrics](#the-dashboard-tiles-tracking-modes-and-metrics)
 - [Checks panel (randomizer-aware)](#checks-panel-randomizer-aware)
+- [Real-bosses panel (enemy randomizer)](#real-bosses-panel-enemy-randomizer)
 - [Challenge mode](#challenge-mode)
 - [Layout editor](#layout-editor)
 - [Troubleshooting](#troubleshooting)
@@ -190,7 +191,7 @@ Read next to the DLL and **hot-reloaded every 2 seconds** — you can edit it wh
 | `checks_panel_layout` | string | — | Panel `x,y,width,height` (pixels or `%`). Omit or `auto` = `"5, 10, 25%, 92%"` (left-aligned, mirrors the boss panel). |
 | `real_boss_panel_visible` | bool | `false` | Show the real-bosses panel at startup. The boss panel, then the checks panel, win if also `true`. |
 | `real_boss_panel_layout` | string | — | Panel `x,y,width,height` (pixels or `%`). Omit or `auto` = `"-5, 10, 25%, 92%"` (right-aligned, like the boss panel). |
-| `regulation_path` | path | — | Path to the `regulation.bin` the game **loads** (your randomizer / ModEngine mod). Enables per-seed resolution of randomized loot flags. Empty/omitted = vanilla flags. See [Checks panel](#checks-panel-randomizer-aware). |
+| `regulation_path` | path | — | Path to the `regulation.bin` the game **loads** (your randomizer / ModEngine mod). Enables per-seed resolution of randomized loot flags and, with the enemy randomizer, of the bosses placed in each arena. Empty/omitted = vanilla. See [Checks panel](#checks-panel-randomizer-aware) and [Real-bosses panel](#real-bosses-panel-enemy-randomizer). |
 | `checks_extractor_path` | path | — | Override the helper exe location. Omit to auto-find `companion/er_checks_extractor.exe` (then `er_checks_extractor.exe`) next to the DLL. |
 
 \* The bundled `er_overlay.toml` ships `boss_panel_visible = false` and `checks_panel_scope = all-regions`.
@@ -302,6 +303,29 @@ You only do this once. When you **change seed**, just point `regulation_path` at
 - Bosses and chest loot use fixed flags, so they tick off the same with or without the randomizer. Only **ground loot** needs the seed step above.
 - If your seed puts an item with **no tracking flag** on a randomized spot, that line is greyed out and labelled **"Untraceable this seed"**. This is normal, not a bug — the game simply gives the overlay nothing to watch for that pickup.
 - To go back to vanilla tracking, empty or remove `regulation_path` and save.
+
+## Real-bosses panel (enemy randomizer)
+
+The boss panel (`F7`) tracks **arenas**: each line is ticked by the arena's defeat flag. The **enemy randomizer** keeps that flag but puts another boss in the arena — kill Radagon in Margit's arena and `F7` ticks **Margit**. The real-bosses panel (`F10`) shows the boss you actually killed: **Radagon**.
+
+### How to use it
+
+1. **Set `regulation_path`** to the modded `regulation.bin`, exactly as for the [checks panel](#checks-panel-randomizer-aware). The enemy randomizer must have written its map files **in the same folder**:
+
+   ```
+   <mod folder>\
+     regulation.bin            ← regulation_path points here
+     map\mapstudio\*.msb.dcx   ← written by the enemy randomizer
+   ```
+
+2. **Save `er_overlay.toml`.** The bundled `companion/er_checks_extractor.exe` reads those map files and writes `boss_swaps.toml` next to the DLL; the overlay reloads it on its own. A new seed (new `regulation.bin`) is picked up automatically.
+3. **Press `F10`.** Bosses are listed by name in two groups, **Remaining** and **Killed**. The header shows **`[rando]`** when the seed's boss placement is loaded, **`[vanilla]`** otherwise.
+
+**Good to know**
+
+- The panel never tells you where a boss is — only whether you killed it. A boss moved out of its own arena is tinted light blue.
+- Without `regulation_path`, or without a `map\mapstudio` folder (item randomizer only), every arena keeps its own boss: the panel is then a plain boss checklist sorted by name (`[vanilla]`).
+- **Header stuck on `[vanilla]` with the enemy randomizer?** Check that `map\mapstudio` sits next to the `regulation.bin` you pointed at, and read `logs/er_checks_extractor.log`.
 
 ## Challenge mode
 
