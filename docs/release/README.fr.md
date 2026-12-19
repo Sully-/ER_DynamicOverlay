@@ -310,7 +310,12 @@ Le panneau des boss (`F7`) suit des **arènes** : chaque ligne se coche avec le 
 **Bon à savoir**
 
 - Le panneau n'indique jamais où se trouve un boss, seulement si vous l'avez tué. Un boss déplacé hors de sa propre arène est teinté en bleu clair.
-- Sans `regulation_path`, ou sans dossier `map\mapstudio` (item randomizer seul), chaque arène garde son propre boss : le panneau est alors une simple checklist des boss triée par nom (`[vanilla]`).
+- Les **compagnons de combats multi-boss** (Cleanrot Sickle, Watchdog Scepter, Putrid Crystalian Ringblade/Staff, etc.) comptent comme des bosses distincts. Ils se cochent avec le flag du combat qui les accueille, y compris quand le duo a changé d'arène. Compatible avec l'option randomizer **« Swap bosses between multi-boss fights »** : le compagnon mélangé apparaît sous son vrai nom. Si un boss solo remplace un multi-boss, le compagnon absent n'est pas listé.
+- F7 reste une ligne **par arène** ; F10 liste les **personnages** (principal + compagnons présents).
+- Chaque **phase** d'un boss à plusieurs phases est une ligne à part, car le randomizer place les phases indépendamment (la première phase de Rennala peut être dans une arène et la seconde ailleurs). Un boss placé dans l'emplacement de première phase d'un combat est coché une fois tout le combat gagné : le jeu ne garde pas de flag durable pour la première phase seule. Les phases homonymes sont suffixées `(phase 1)` / `(phase 2)` (Rennala, Géant de feu).
+- Les premières rencontres d’Adula (tour de Ranni) et de Lansseax (début du Plateau Altus) recopient le boss du vrai combat : F10 ne les liste pas, pour ne pas compter ce boss deux fois.
+- Pour **retirer des bosses de F10**, éditez `tables/<lang>/boss_slots.toml` et supprimez le bloc `[[slot]]` concerné (rechargé à chaud). La ligne disparaît — plus de case vide.
+- Sans `regulation_path`, ou sans dossier `map\mapstudio` (item randomizer seul), chaque arène garde son propre boss : le panneau est alors une simple checklist des boss triée par nom (`[vanilla]`), y compris les compagnons vanilla. Avec l'enemy randomizer, renseignez toujours `regulation_path` : sinon F10 ne peut pas savoir qui occupe chaque arène (tuer Jori dans l'arène du duo de Têtes de citrouille démentes cocherait les deux Têtes de citrouille).
 - **L'en-tête reste sur `[vanilla]` avec le randomizer d'ennemis ?** Vérifiez que `map\mapstudio` est bien à côté du `regulation.bin` indiqué, et consultez `logs/er_checks_extractor.log`.
 
 ## Mode challenge

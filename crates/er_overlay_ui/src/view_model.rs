@@ -1,11 +1,11 @@
 use std::collections::{HashMap, HashSet};
 
 use er_game_state::{
-    arena_refs, boss_alias_name, boss_entries_full, boss_swaps_loaded, bosses_in_region,
-    checks_base_count, checks_dlc_count, checks_in_region, checks_region_label_for_subregion,
-    checks_region_names, checks_seed_flags_loaded, checks_total_count, effective_flag,
-    english_boss_for_model, good_by_key, group_names, group_progress, group_size, item_equipped,
-    item_owned, item_owned_historic, region_label_for_subregion, region_names, swap_for_flag,
+    boss_slot, boss_slot_name, boss_slots, boss_swaps_loaded, bosses_in_region, checks_base_count,
+    checks_dlc_count, checks_in_region, checks_region_label_for_subregion, checks_region_names,
+    checks_seed_flags_loaded, checks_total_count, effective_flag, english_name_for_model,
+    good_by_key, group_names, group_progress, group_size, item_equipped, item_owned,
+    item_owned_historic, region_label_for_subregion, region_names, slot_listed, slot_occupant,
     CheckEntry, GameStateSource,
 };
 use er_overlay_common::{
@@ -263,65 +263,67 @@ fn boss_sort_key(name: &str) -> String {
     bare.to_lowercase()
 }
 
-/// Builds the "real boss" rows: for each checklist arena, the boss actually placed there this seed,
-/// killed when the arena's defeat flag is set. Without a loaded swap mapping (vanilla / no rando),
-/// each arena resolves to its own boss, so the list is still a useful name-sorted checklist.
+/// Builds the "real boss" rows: one per boss slot, named after the occupant this seed, killed when
+/// the slot's DefeatFlag is set. Without a loaded swap mapping (vanilla / no rando), each slot
+/// resolves to its own boss. Multi-boss helpers are included; with a seed mapping they only appear
+/// when the companion MSB part still exists (see `boss_swaps.toml` helper presence markers).
 fn build_real_boss_rows(source: &dyn GameStateSource) -> (Vec<RealBossRow>, u32, u32, bool) {
-    let table = boss_entries_full();
-    let name_by_flag: HashMap<u32, &str> = table
-        .bosses
-        .iter()
-        .map(|b| (b.flag_id, b.name.as_str()))
-        .collect();
     let seed_active = boss_swaps_loaded();
+    let mut rows = Vec::with_capacity(boss_slots().len());
 
-    let mut rows = Vec::with_capacity(arena_refs().len());
-    let mut killed = 0u32;
-    for aref in arena_refs() {
-        let is_killed = source.get_flag(aref.flag_id);
-        if is_killed == Some(true) {
-            killed += 1;
+    for slot in boss_slots() {
+        // User allowlist: delete a [[slot]] from boss_slots.toml to hide this emplacement.
+        if !slot_listed(slot.entity_id) {
+            continue;
         }
-        let arena_name = name_by_flag
-            .get(&aref.flag_id)
-            .map(|s| s.to_string())
-            .unwrap_or_else(|| aref.boss_en.clone());
-
-        let (real_name, swapped) = match swap_for_flag(aref.flag_id) {
-            Some(entry) => {
-                // The companion has already disambiguated humanoids (c0000) via CharaInitID into a
-                // source arena flag.
-                let name = entry
-                    .boss_flag
-                    .and_then(|f| {
-                        name_by_flag
-                            .get(&f)
-                            .map(|s| s.to_string())
-                            // Source-only aliases (phase/component bosses) aren't in the checklist.
-                            .or_else(|| boss_alias_name(f))
-                    })
+        let occupant = slot_occupant(slot.entity_id);
+        // Rando deletes helper MSB parts when a solo boss replaces a multi-boss fight. Presence is
+        // recorded in boss_swaps.toml (including boss = self); no entry => hide the helper row.
+        if slot.helper && seed_active && occupant.is_none() {
+            continue;
+        }
+        let defeat_flag = occupant
+            .as_ref()
+            .and_then(|occ| occ.defeat_flag)
+            .unwrap_or(slot.defeat_flag);
+        let (real_name, swapped) = match occupant {
+            Some(occ) => {
+                let name = occ
+                    .boss_entity
+                    .and_then(boss_slot)
+                    .map(boss_slot_name)
                     .or_else(|| {
-                        entry
-                            .model
+                        occ.model
                             .as_deref()
-                            .and_then(english_boss_for_model)
+                            .and_then(english_name_for_model)
                             .map(str::to_string)
                     })
-                    .or_else(|| entry.model.clone())
-                    .unwrap_or(arena_name);
-                (name, entry.swapped)
+                    .or_else(|| occ.model.clone())
+                    .unwrap_or_else(|| boss_slot_name(slot));
+                let swapped = match occ.boss_entity {
+                    Some(src) => src != slot.entity_id,
+                    None => true,
+                };
+                (name, swapped)
             }
-            None => (arena_name, false),
+            None => (boss_slot_name(slot), false),
         };
+
+        // First-encounter Adula / Lansseax copies the real fight's replacement, so listing the
+        // temp slot would credit the same boss twice. The real encounter still tracks that kill.
+        if slot.temp {
+            continue;
+        }
 
         rows.push(RealBossRow {
             real_name,
-            killed: is_killed,
+            killed: source.get_flag(defeat_flag),
             swapped,
         });
     }
 
     rows.sort_by_key(|r| boss_sort_key(&r.real_name));
+    let killed = rows.iter().filter(|r| r.killed == Some(true)).count() as u32;
     let total = rows.len() as u32;
     (rows, killed, total, seed_active)
 }
@@ -728,6 +730,10 @@ pub fn build_view_model_with(
 mod tests {
     use super::*;
     use er_game_state::mock::MockGameState;
+    use std::sync::Mutex;
+
+    /// `boss_swaps` / slot names are process-global; serialize tests that mutate them.
+    static BOSS_SWAPS_TEST_LOCK: Mutex<()> = Mutex::new(());
 
     #[test]
     fn current_region_scope_filters_bosses() {
@@ -816,26 +822,48 @@ mod tests {
 
     #[test]
     fn real_boss_killed_in_another_arena_is_marked_by_its_own_name() {
-        const MARGIT_ARENA: u32 = 10000850;
-        const RADAGON_ALIAS: u32 = 19000810;
+        let _guard = BOSS_SWAPS_TEST_LOCK.lock().unwrap();
+        const MARGIT: u32 = 10000850;
+        const RADAGON: u32 = 19000810;
+        // Hoarah Loux slot + Godfrey phase slot: Clergyman and Bayle, both die with 11050800.
+        const HOARAH: u32 = 11050800;
+        const GODFREY_PHASE: u32 = 11050801;
+        const CLERGYMAN: u32 = 13000801;
+        const BAYLE: u32 = 2054390800;
+        const GODRICK: u32 = 10000800;
+        const ELDEN_BEAST: u32 = 19000800;
         let path = std::env::temp_dir().join("er_overlay_test_real_boss_swaps.toml");
         std::fs::write(
             &path,
-            format!("[swaps]\n{MARGIT_ARENA} = {{ boss = {RADAGON_ALIAS}, swapped = true }}\n"),
+            format!(
+                "[slots]\n\
+                 {MARGIT} = {{ boss = {RADAGON} }}\n\
+                 {HOARAH} = {{ boss = {CLERGYMAN} }}\n\
+                 {GODFREY_PHASE} = {{ boss = {BAYLE} }}\n\
+                 {GODRICK} = {{ boss = {ELDEN_BEAST} }}\n"
+            ),
         )
         .unwrap();
         assert!(er_game_state::load_boss_swaps_from_path(&path));
 
         let source = FlagSource {
             inner: MockGameState::default(),
-            set_flags: HashSet::from([MARGIT_ARENA]),
+            set_flags: HashSet::from([MARGIT, HOARAH]),
         };
-        let (rows, killed, _, seed_active) = build_real_boss_rows(&source);
+        let (rows, killed, total, seed_active) = build_real_boss_rows(&source);
         er_game_state::clear_boss_swaps();
         let _ = std::fs::remove_file(&path);
 
         assert!(seed_active);
-        assert_eq!(killed, 1);
+        assert_eq!(killed, 3);
+        assert_eq!(total as usize, rows.len());
+        // First-encounter dragon copies stay hidden: Lansseax is listed once.
+        assert_eq!(
+            rows.iter()
+                .filter(|r| r.real_name.contains("Lansseax"))
+                .count(),
+            1
+        );
         let radagon = rows
             .iter()
             .find(|r| r.real_name == "Radagon of the Golden Order")
@@ -843,5 +871,298 @@ mod tests {
         assert_eq!(radagon.killed, Some(true));
         assert!(radagon.swapped);
         assert!(!rows.iter().any(|r| r.real_name.contains("Margit")));
+
+        for name in ["Beast Clergyman", "Bayle"] {
+            let row = rows
+                .iter()
+                .find(|r| r.real_name.contains(name))
+                .unwrap_or_else(|| panic!("{name} row"));
+            assert_eq!(row.killed, Some(true), "{name}");
+        }
+
+        // Elden Beast placed elsewhere is a distinct row, not combined with Radagon.
+        let beast = rows
+            .iter()
+            .find(|r| r.real_name == "Elden Beast")
+            .expect("Elden Beast row");
+        assert_eq!(beast.killed, Some(false));
+        assert!(beast.swapped);
+
+        // Helper companions without a boss_swaps.toml presence marker stay hidden.
+        assert!(
+            !rows
+                .iter()
+                .any(|r| r.real_name == "Cleanrot Knight (Sickle)"),
+            "absent Cleanrot Sickle helper must not appear"
+        );
+    }
+
+    #[test]
+    fn real_boss_helper_swap_credits_companion_on_owner_flag() {
+        let _guard = BOSS_SWAPS_TEST_LOCK.lock().unwrap();
+        const CLEANROT_ARENA: u32 = 31200800;
+        const CLEANROT_SICKLE: u32 = 31200801;
+        const WATCHDOG_SCEPTER: u32 = 30140801;
+        let path = std::env::temp_dir().join("er_overlay_test_real_boss_helper_swaps.toml");
+        // Sickle slot occupied by Watchdog (swapboss) on another arena; other helpers omitted.
+        const HOST_FLAG: u32 = 30010800;
+        std::fs::write(
+            &path,
+            format!(
+                "[slots]\n\
+                 {CLEANROT_SICKLE} = {{ boss = {WATCHDOG_SCEPTER}, flag = {HOST_FLAG} }}\n\
+                 {CLEANROT_ARENA} = {{ boss = {CLEANROT_ARENA} }}\n"
+            ),
+        )
+        .unwrap();
+        assert!(er_game_state::load_boss_swaps_from_path(&path));
+
+        let source = FlagSource {
+            inner: MockGameState::default(),
+            set_flags: HashSet::from([HOST_FLAG]),
+        };
+        let (rows, killed, _total, seed_active) = build_real_boss_rows(&source);
+        er_game_state::clear_boss_swaps();
+        let _ = std::fs::remove_file(&path);
+
+        assert!(seed_active);
+        let watchdog = rows
+            .iter()
+            .find(|r| r.real_name == "Erdtree Burial Watchdog (Scepter)")
+            .expect("swapped Watchdog helper row");
+        assert_eq!(watchdog.killed, Some(true));
+        assert!(watchdog.swapped);
+        let cleanrot = rows
+            .iter()
+            .find(|r| r.real_name == "Cleanrot Knight (Spear)")
+            .expect("Cleanrot owner row");
+        assert_eq!(cleanrot.killed, Some(false));
+        assert!(
+            !rows
+                .iter()
+                .any(|r| r.real_name == "Putrid Crystalian (Ringblade)"),
+            "helper without presence marker must be hidden"
+        );
+        assert!(
+            !rows
+                .iter()
+                .any(|r| r.real_name == "Cleanrot Knight (Sickle)"),
+            "vanilla Sickle name replaced by Watchdog"
+        );
+        assert!(killed >= 1);
+    }
+
+    /// Player report: the Mad Pumpkin Head Duo placed in the Mimic Tear arena, with swapboss giving
+    /// it the Omenkiller as companion. Killing the duo must tick both bodies. The two `[slots]`
+    /// lines are taken verbatim from a generated seed (v0.12.2, seed 109, duo forced on Mimic Tear).
+    #[test]
+    fn real_boss_swapped_companion_in_mimic_arena_ticks_with_the_duo() {
+        let _guard = BOSS_SWAPS_TEST_LOCK.lock().unwrap();
+        er_game_state::reset_boss_slot_names_to_embedded("en");
+        const MIMIC_ARENA: u32 = 12020850;
+        let path = std::env::temp_dir().join("er_overlay_test_real_boss_mimic_pumpkins.toml");
+        std::fs::write(
+            &path,
+            "[slots]\n\
+             12020850 = { boss = 1048400800 }\n\
+             1048400801 = { boss = 31180801, flag = 12020850 }\n",
+        )
+        .unwrap();
+        assert!(er_game_state::load_boss_swaps_from_path(&path));
+
+        let source = FlagSource {
+            inner: MockGameState::default(),
+            set_flags: HashSet::from([MIMIC_ARENA]),
+        };
+        let (rows, _killed, _total, _seed_active) = build_real_boss_rows(&source);
+        er_game_state::clear_boss_swaps();
+        let _ = std::fs::remove_file(&path);
+
+        let pumpkin = rows
+            .iter()
+            .find(|r| r.real_name == "Mad Pumpkin Head (Hammer)")
+            .expect("Pumpkin Head owner row");
+        assert_eq!(pumpkin.killed, Some(true));
+        assert!(pumpkin.swapped);
+        assert!(
+            rows.iter()
+                .any(|r| r.real_name == "Omenkiller" && r.swapped && r.killed == Some(true)),
+            "swapped Omenkiller companion must tick with the Mimic Tear arena flag"
+        );
+        assert!(
+            !rows
+                .iter()
+                .any(|r| r.real_name == "Mad Pumpkin Head (Flail)"),
+            "the Flail was swapped out, so it must not be listed"
+        );
+    }
+
+    #[test]
+    fn real_boss_omitted_toml_slot_is_not_listed() {
+        let _guard = BOSS_SWAPS_TEST_LOCK.lock().unwrap();
+        er_game_state::reset_boss_slot_names_to_embedded("en");
+        const GODRICK: u32 = 10000800;
+        const MARGIT: u32 = 10000850;
+        let path = std::env::temp_dir().join("er_overlay_test_f10_allowlist.toml");
+        // Full embedded allowlist minus Margit's emplacement.
+        let mut body = String::from("# test allowlist\n");
+        for slot in er_game_state::boss_slots() {
+            if slot.entity_id == MARGIT {
+                continue;
+            }
+            let name = er_game_state::boss_slot_name(slot);
+            body.push_str(&format!(
+                "[[slot]]\nid = {}\nname = \"\"\"{name}\"\"\"\n\n",
+                slot.entity_id
+            ));
+        }
+        std::fs::write(&path, &body).unwrap();
+        assert!(er_game_state::load_boss_slot_names_from_path("en", &path));
+        assert!(!er_game_state::slot_listed(MARGIT));
+        assert!(er_game_state::slot_listed(GODRICK));
+
+        // Margit arena occupied by Radagon — host slot excluded, so no empty row.
+        const RADAGON: u32 = 19000810;
+        let swaps = std::env::temp_dir().join("er_overlay_test_f10_allowlist_swaps.toml");
+        std::fs::write(
+            &swaps,
+            format!("[slots]\n{MARGIT} = {{ boss = {RADAGON} }}\n"),
+        )
+        .unwrap();
+        assert!(er_game_state::load_boss_swaps_from_path(&swaps));
+
+        let source = FlagSource {
+            inner: MockGameState::default(),
+            set_flags: HashSet::from([MARGIT]),
+        };
+        let (rows, _killed, total, _) = build_real_boss_rows(&source);
+        er_game_state::clear_boss_swaps();
+        er_game_state::reset_boss_slot_names_to_embedded("en");
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(&swaps);
+
+        assert!(!rows.iter().any(|r| r.real_name.contains("Margit")));
+        // Excluded host slot: Radagon-in-Margit must not appear as a killed swapped row.
+        assert!(!rows
+            .iter()
+            .any(|r| { r.real_name.contains("Radagon") && r.swapped && r.killed == Some(true) }));
+        assert!(total < er_game_state::boss_slots().len() as u32);
+    }
+
+    #[test]
+    fn real_boss_excluded_source_still_names_swapped_occupant() {
+        let _guard = BOSS_SWAPS_TEST_LOCK.lock().unwrap();
+        er_game_state::reset_boss_slot_names_to_embedded("en");
+        const CLEANROT_ARENA: u32 = 31200800;
+        const CLEANROT_SICKLE: u32 = 31200801;
+        const WATCHDOG_SCEPTER: u32 = 30140801;
+        // List host slots but omit Watchdog's home id from the allowlist.
+        let path = std::env::temp_dir().join("er_overlay_test_f10_fallback_names.toml");
+        let mut body = String::new();
+        for slot in er_game_state::boss_slots() {
+            if slot.entity_id == WATCHDOG_SCEPTER {
+                continue;
+            }
+            let name = er_game_state::boss_slot_name(slot);
+            body.push_str(&format!(
+                "[[slot]]\nid = {}\nname = \"\"\"{name}\"\"\"\n\n",
+                slot.entity_id
+            ));
+        }
+        std::fs::write(&path, &body).unwrap();
+        assert!(er_game_state::load_boss_slot_names_from_path("en", &path));
+
+        let swaps = std::env::temp_dir().join("er_overlay_test_f10_fallback_swaps.toml");
+        std::fs::write(
+            &swaps,
+            format!(
+                "[slots]\n\
+                 {CLEANROT_SICKLE} = {{ boss = {WATCHDOG_SCEPTER} }}\n\
+                 {CLEANROT_ARENA} = {{ boss = {CLEANROT_ARENA} }}\n"
+            ),
+        )
+        .unwrap();
+        assert!(er_game_state::load_boss_swaps_from_path(&swaps));
+
+        let source = FlagSource {
+            inner: MockGameState::default(),
+            set_flags: HashSet::from([CLEANROT_ARENA]),
+        };
+        let (rows, _, _, _) = build_real_boss_rows(&source);
+        er_game_state::clear_boss_swaps();
+        er_game_state::reset_boss_slot_names_to_embedded("en");
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(&swaps);
+
+        let watchdog = rows
+            .iter()
+            .find(|r| r.real_name == "Erdtree Burial Watchdog (Scepter)")
+            .expect("occupant named via embedded fallback");
+        assert_eq!(watchdog.killed, Some(true));
+        assert!(watchdog.swapped);
+    }
+
+    #[test]
+    fn swapped_first_encounter_dragon_copies_are_not_listed() {
+        let _guard = BOSS_SWAPS_TEST_LOCK.lock().unwrap();
+        const ADULA_REAL: u32 = 1034420800;
+        const ADULA_TEMP: u32 = 1034500800;
+        const LANSSEAX_REAL: u32 = 1041520800;
+        const LANSSEAX_TEMP: u32 = 1037510800;
+        const EKZYKES: u32 = 1048370800;
+        const AGHEEL: u32 = 1043360800;
+        const GODRICK: u32 = 10000800;
+        const MARGIT: u32 = 10000850;
+        let path = std::env::temp_dir().join("er_overlay_test_temp_dragon_copies.toml");
+        // The randomizer copies the real Adula / Lansseax replacement onto the first-encounter slot.
+        // Move Ekzykes / Agheel out of their home arenas so each name can appear only once.
+        std::fs::write(
+            &path,
+            format!(
+                "[slots]\n\
+                 {ADULA_REAL} = {{ boss = {EKZYKES} }}\n\
+                 {ADULA_TEMP} = {{ boss = {EKZYKES} }}\n\
+                 {LANSSEAX_REAL} = {{ boss = {AGHEEL} }}\n\
+                 {LANSSEAX_TEMP} = {{ boss = {AGHEEL} }}\n\
+                 {EKZYKES} = {{ boss = {GODRICK} }}\n\
+                 {AGHEEL} = {{ boss = {MARGIT} }}\n"
+            ),
+        )
+        .unwrap();
+        assert!(er_game_state::load_boss_swaps_from_path(&path));
+
+        let source = FlagSource {
+            inner: MockGameState::default(),
+            set_flags: HashSet::from([ADULA_TEMP, LANSSEAX_TEMP]),
+        };
+        let (rows, killed, _total, seed_active) = build_real_boss_rows(&source);
+        er_game_state::clear_boss_swaps();
+        let _ = std::fs::remove_file(&path);
+
+        assert!(seed_active);
+        assert_eq!(
+            rows.iter()
+                .filter(|r| r.real_name.contains("Ekzykes"))
+                .count(),
+            1
+        );
+        assert_eq!(
+            rows.iter()
+                .filter(|r| r.real_name.contains("Agheel"))
+                .count(),
+            1
+        );
+        let ekzykes = rows
+            .iter()
+            .find(|r| r.real_name.contains("Ekzykes"))
+            .expect("Ekzykes row");
+        let agheel = rows
+            .iter()
+            .find(|r| r.real_name.contains("Agheel"))
+            .expect("Agheel row");
+        // Killing only the first-encounter copy must not tick the real encounter.
+        assert_eq!(ekzykes.killed, Some(false));
+        assert_eq!(agheel.killed, Some(false));
+        assert_eq!(killed, 0);
     }
 }

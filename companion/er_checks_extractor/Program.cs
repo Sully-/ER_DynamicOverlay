@@ -14,13 +14,13 @@ if (args.Length > 0 && args[0] == "--bootstrap")
 {
     return BootstrapGoods(args);
 }
+if (args.Length > 0 && args[0] == "--gen-boss-slots")
+{
+    return ErChecksExtractor.BossSlotsGen.Run(args);
+}
 if (args.Length > 0 && args[0] == "--probe-item")
 {
     return ProbeItem(args);
-}
-if (args.Length > 0 && args[0] == "--probe-npc")
-{
-    return ProbeNpc.Run(args);
 }
 
 return ExtractRuntimeFlags(args);

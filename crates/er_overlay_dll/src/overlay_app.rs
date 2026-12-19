@@ -4,8 +4,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 use er_game_state::{
-    clear_boss_swaps, clear_checks_seed_flags, reload_boss_swaps_if_modified,
-    reload_boss_table_if_modified, reload_checks_flags_if_modified,
+    clear_boss_swaps, clear_checks_seed_flags, reload_boss_slot_names_if_modified,
+    reload_boss_swaps_if_modified, reload_boss_table_if_modified, reload_checks_flags_if_modified,
     reload_checks_table_if_modified, resolve_checks_table_path, resolve_locale_id, GameStateReader,
 };
 use er_overlay_common::{
@@ -131,6 +131,8 @@ pub struct OverlayApp {
     poll: PollWorker,
     boss_table_mtime: Option<SystemTime>,
     active_boss_locale: Option<String>,
+    boss_slot_names_mtime: Option<SystemTime>,
+    active_boss_slot_names_locale: Option<String>,
     checks_table_mtime: Option<SystemTime>,
     active_checks_locale: Option<String>,
     checks_flags_mtime: Option<SystemTime>,
@@ -192,17 +194,26 @@ impl OverlayApp {
         let mut boss_table_mtime = None;
         let mut active_boss_locale = None;
         let locale_id = resolve_locale_id(config.boss_locale.as_deref());
+        let base = er_overlay_common::default_base_dir();
         reload_boss_table_if_modified(
-            &er_overlay_common::default_base_dir(),
+            &base,
             &locale_id,
             None,
             &mut boss_table_mtime,
             &mut active_boss_locale,
         );
+        let mut boss_slot_names_mtime = None;
+        let mut active_boss_slot_names_locale = None;
+        reload_boss_slot_names_if_modified(
+            &base,
+            &locale_id,
+            &mut boss_slot_names_mtime,
+            &mut active_boss_slot_names_locale,
+        );
         let mut checks_table_mtime = None;
         let mut active_checks_locale = None;
         reload_checks_table_if_modified(
-            &er_overlay_common::default_base_dir(),
+            &base,
             &locale_id,
             None,
             &mut checks_table_mtime,
@@ -284,6 +295,8 @@ impl OverlayApp {
             ),
             boss_table_mtime,
             active_boss_locale,
+            boss_slot_names_mtime,
+            active_boss_slot_names_locale,
             checks_table_mtime,
             active_checks_locale,
             checks_flags_mtime: None,
@@ -682,9 +695,10 @@ impl OverlayApp {
     }
 
     fn maybe_reload_boss_table(&mut self) {
+        let base = er_overlay_common::default_base_dir();
         let locale_id = resolve_locale_id(self.config.boss_locale.as_deref());
         if reload_boss_table_if_modified(
-            &er_overlay_common::default_base_dir(),
+            &base,
             &locale_id,
             None,
             &mut self.boss_table_mtime,
@@ -694,6 +708,12 @@ impl OverlayApp {
             // panel data on its next tick (it reads the reloaded global table directly).
             self.poll.invalidate_boss_cache();
         }
+        let _ = reload_boss_slot_names_if_modified(
+            &base,
+            &locale_id,
+            &mut self.boss_slot_names_mtime,
+            &mut self.active_boss_slot_names_locale,
+        );
     }
 
     /// Reloads the checks table on locale/file change, drives the per-seed extractor, and
@@ -953,6 +973,8 @@ impl OverlayApp {
         if locale_settings_changed {
             self.boss_table_mtime = None;
             self.active_boss_locale = None;
+            self.boss_slot_names_mtime = None;
+            self.active_boss_slot_names_locale = None;
             self.checks_table_mtime = None;
             self.active_checks_locale = None;
         }

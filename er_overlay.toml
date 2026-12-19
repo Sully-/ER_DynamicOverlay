@@ -82,7 +82,8 @@ checks_panel_visible = false
 
 # ── Real-bosses panel (enemy randomizer) ─────────────────────────────
 # The boss panel (F7) tracks arenas: with the enemy randomizer, killing Radagon in Margit's
-# arena ticks "Margit". This panel lists the boss actually killed instead ("Radagon").
+# arena ticks "Margit". This panel lists the boss actually killed instead ("Radagon"), including
+# multi-boss companions (and reshuffles from "Swap bosses between multi-boss fights").
 # It reads the randomized map files (map/mapstudio/*.msb.dcx) next to regulation_path; without
 # them each arena keeps its own boss. Toggle with real_boss_panel_hotkey (F10).
 real_boss_panel_visible = false

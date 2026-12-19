@@ -1,0 +1,949 @@
+# Noms d'affichage des slots boss pour le panneau des vrais boss (F10). Clé = entity id MSB.
+# Généré par er_checks_extractor --gen-boss-slots ; traduire / ajouter des locales à la main.
+# Supprimez un bloc [[slot]] pour masquer cet emplacement dans F10 (rechargé à chaud ~2 s).
+# Retirer une entrée ne laisse plus de case vide : la ligne disparaît du panneau.
+
+[[slot]]
+id = 10000800
+name = """Godrick le Greffé"""
+
+[[slot]]
+id = 10000850
+name = """Margit le Déchu"""
+
+[[slot]]
+id = 10010800
+name = """Rejeton greffé"""
+
+[[slot]]
+id = 11000800
+name = """Morgott, roi Réprouvé"""
+
+[[slot]]
+id = 11000850
+name = """Godfrey, premier Seigneur d'Elden"""
+
+[[slot]]
+id = 11050800
+name = """Hoarah Loux le Guerrier"""
+
+[[slot]]
+id = 11050801
+name = """Godfrey, premier Seigneur d'Elden"""
+
+[[slot]]
+id = 11050850
+name = """Sire Gideon Ofnir l'Omniscient"""
+
+[[slot]]
+id = 12010800
+name = """Soldat draconide de Nokstella"""
+
+[[slot]]
+id = 12010850
+name = """Soldat draconide"""
+
+[[slot]]
+id = 12020800
+name = """Gargouille vaillante"""
+
+[[slot]]
+id = 12020830
+name = """Soldat draconide"""
+
+[[slot]]
+id = 12020850
+name = """Larme imitatrice"""
+
+[[slot]]
+id = 12030390
+name = """Siluria du Creuset"""
+
+[[slot]]
+id = 12030800
+name = """Champion de Fia"""
+
+[[slot]]
+id = 12030850
+name = """Fortissax la Liche draconique"""
+
+[[slot]]
+id = 12040800
+name = """Astel le Rejeton du vide"""
+
+[[slot]]
+id = 12050800
+name = """Mohg, seigneur du sang"""
+
+[[slot]]
+id = 12080800
+name = """Esprit ancestral"""
+
+[[slot]]
+id = 12090800
+name = """Esprit ancestral royal"""
+
+[[slot]]
+id = 13000800
+name = """Maliketh la Lame d'ébène"""
+
+[[slot]]
+id = 13000801
+name = """Clerc bestial"""
+
+[[slot]]
+id = 13000830
+name = """Placidusax, seigneur draconique"""
+
+[[slot]]
+id = 13000850
+name = """Duo sanctechair"""
+
+[[slot]]
+id = 14000800
+name = """Rennala, reine de la pleine lune (phase 2)"""
+
+[[slot]]
+id = 14000801
+name = """Rennala, reine de la pleine lune (phase 1)"""
+
+[[slot]]
+id = 14000850
+name = """Loup cramoisi de Radagon"""
+
+[[slot]]
+id = 15000800
+name = """Malenia, épée de Miquella"""
+
+[[slot]]
+id = 15000850
+name = """Loretta, chevaleresse de l'Arbre-Sacré"""
+
+[[slot]]
+id = 16000800
+name = """Rykard, seigneur du blasphème"""
+
+[[slot]]
+id = 16000801
+name = """Serpent dévoreur de dieux"""
+
+[[slot]]
+id = 16000850
+name = """Noble sanctechair"""
+
+[[slot]]
+id = 16000860
+name = """Vierge ravisseuse aux faucilles"""
+
+[[slot]]
+id = 16000861
+name = """Vierge ravisseuse aux rouets"""
+
+[[slot]]
+id = 18000800
+name = """Esprit d'arbre ulcéreux"""
+
+[[slot]]
+id = 18000850
+name = """Soldat de Godrick"""
+
+[[slot]]
+id = 19000800
+name = """Bête d'Elden"""
+
+[[slot]]
+id = 19000810
+name = """Radagon de l'Ordre d'or"""
+
+[[slot]]
+id = 20000800
+name = """Lion dansant de la bête divine"""
+
+[[slot]]
+id = 20010800
+name = """Radahn, consort de Miquella"""
+
+[[slot]]
+id = 20010801
+name = """Radahn, futur consort"""
+
+[[slot]]
+id = 21000850
+name = """Hippopotame doré"""
+
+[[slot]]
+id = 21010800
+name = """Messmer, serpent maléfique"""
+
+[[slot]]
+id = 21010801
+name = """Messmer l'Empaleur"""
+
+[[slot]]
+id = 22000800
+name = """Chevalier putride"""
+
+[[slot]]
+id = 25000800
+name = """Metyr, mère des Doigts"""
+
+[[slot]]
+id = 28000800
+name = """Midra, seigneur de la Flamme exaltée"""
+
+[[slot]]
+id = 30000800
+name = """Ombre du cimetière"""
+
+[[slot]]
+id = 30010800
+name = """Veilleur de l'Arbre-Monde"""
+
+[[slot]]
+id = 30020800
+name = """Veilleur de l'Arbre-Monde"""
+
+[[slot]]
+id = 30030800
+name = """Escargot mande-esprit"""
+
+[[slot]]
+id = 30040800
+name = """Duelliste gardien du tombeau"""
+
+[[slot]]
+id = 30050800
+name = """Ombre du cimetière"""
+
+[[slot]]
+id = 30050850
+name = """Assassin des Couteaux noirs"""
+
+[[slot]]
+id = 30060800
+name = """Veilleur de l'Arbre-Monde"""
+
+[[slot]]
+id = 30070800
+name = """Veilleur de l'Arbre-Monde"""
+
+[[slot]]
+id = 30080800
+name = """Ancien héros de Zamor"""
+
+[[slot]]
+id = 30090800
+name = """Loup rouge du champion"""
+
+[[slot]]
+id = 30100800
+name = """Ordovis, chevalier du Creuset"""
+
+[[slot]]
+id = 30100801
+name = """Chevalier du Creuset"""
+
+[[slot]]
+id = 30110800
+name = """Assassin des Couteaux noirs"""
+
+[[slot]]
+id = 30120800
+name = """Chimère léonine"""
+
+[[slot]]
+id = 30120801
+name = """Parfumeuse Tricia"""
+
+[[slot]]
+id = 30130800
+name = """Duelliste gardien du tombeau"""
+
+[[slot]]
+id = 30140800
+name = """Veilleur épéiste de l'Arbre-Monde"""
+
+[[slot]]
+id = 30140801
+name = """Veilleur sorcier de l'Arbre-Monde"""
+
+[[slot]]
+id = 30150800
+name = """Ombre du cimetière"""
+
+[[slot]]
+id = 30160800
+name = """Esprit d'arbre putride"""
+
+[[slot]]
+id = 30170800
+name = """Ancien héros de Zamor"""
+
+[[slot]]
+id = 30180800
+name = """Esprit d'arbre ulcéreux"""
+
+[[slot]]
+id = 30190800
+name = """Duelliste putride gardien du tombeau"""
+
+[[slot]]
+id = 30200800
+name = """Larme imitatrice égarée"""
+
+[[slot]]
+id = 31000800
+name = """Pat"""
+
+[[slot]]
+id = 31010800
+name = """Ours runique"""
+
+[[slot]]
+id = 31020800
+name = """Fleur de Miranda"""
+
+[[slot]]
+id = 31030800
+name = """Homme-bête de Farum Azula"""
+
+[[slot]]
+id = 31040800
+name = """Chevalier de la Noble putréfaction"""
+
+[[slot]]
+id = 31050800
+name = """Chevalier-limier"""
+
+[[slot]]
+id = 31060800
+name = """Sorcier cristalien"""
+
+[[slot]]
+id = 31060801
+name = """Lancier cristalien"""
+
+[[slot]]
+id = 31070800
+name = """Adepte de la putréfaction"""
+
+[[slot]]
+id = 31070801
+name = """Adepte de la putréfaction"""
+
+[[slot]]
+id = 31090800
+name = """Margot, reine semi-humaine"""
+
+[[slot]]
+id = 31100800
+name = """Homme-bête guerrier de Farum Azula"""
+
+[[slot]]
+id = 31100801
+name = """Homme-bête aux couteaux de Farum Azula"""
+
+[[slot]]
+id = 31110800
+name = """Lancier cristalien putride"""
+
+[[slot]]
+id = 31110801
+name = """Danseur cristalien putride"""
+
+[[slot]]
+id = 31110802
+name = """Sorcier cristalien putride"""
+
+[[slot]]
+id = 31120800
+name = """Croisé chimérique"""
+
+[[slot]]
+id = 31150800
+name = """Chef semi-humain"""
+
+[[slot]]
+id = 31150801
+name = """Chef semi-humain"""
+
+[[slot]]
+id = 31170800
+name = """Golem gardien"""
+
+[[slot]]
+id = 31180800
+name = """Miranda la Fleur galeuse"""
+
+[[slot]]
+id = 31180801
+name = """Tueur de Réprouvés"""
+
+[[slot]]
+id = 31190800
+name = """Assassin des Couteaux noirs"""
+
+[[slot]]
+id = 31190850
+name = """Garris le Nécromancien"""
+
+[[slot]]
+id = 31200800
+name = """Chevalier lancier de la Noble putréfaction"""
+
+[[slot]]
+id = 31200801
+name = """Chevalier faucheur de la Noble putréfaction"""
+
+[[slot]]
+id = 31210800
+name = """Duelliste frénétique"""
+
+[[slot]]
+id = 31220800
+name = """Escargot mande-esprit"""
+
+[[slot]]
+id = 32000800
+name = """Chimère écailleuse"""
+
+[[slot]]
+id = 32010800
+name = """Troll fouisseur"""
+
+[[slot]]
+id = 32020800
+name = """Cristalien"""
+
+[[slot]]
+id = 32040800
+name = """Troll fouisseur"""
+
+[[slot]]
+id = 32050800
+name = """Danseur cristalien"""
+
+[[slot]]
+id = 32050801
+name = """Lancier cristalien"""
+
+[[slot]]
+id = 32070800
+name = """Dragon du magma"""
+
+[[slot]]
+id = 32080800
+name = """Créature stellaire"""
+
+[[slot]]
+id = 32110800
+name = """Astel la Constellation des ténèbres"""
+
+[[slot]]
+id = 34120800
+name = """Seigneur d'onyx"""
+
+[[slot]]
+id = 34130800
+name = """Apôtre sanctechair"""
+
+[[slot]]
+id = 34140850
+name = """Jumeau abominable"""
+
+[[slot]]
+id = 34140851
+name = """Jumeau abominable"""
+
+[[slot]]
+id = 35000800
+name = """Mohg le Réprouvé"""
+
+[[slot]]
+id = 35000850
+name = """Esgar, prêtre du sang"""
+
+[[slot]]
+id = 39200800
+name = """Makar le Dragon du magma"""
+
+[[slot]]
+id = 40000800
+name = """Chevalier de la Mort"""
+
+[[slot]]
+id = 40010800
+name = """Chevalier de la Mort"""
+
+[[slot]]
+id = 41000800
+name = """Onze, épéiste semi-humain"""
+
+[[slot]]
+id = 41010800
+name = """Labirith l'Exécrable"""
+
+[[slot]]
+id = 41020800
+name = """Larmoyeur"""
+
+[[slot]]
+id = 43000800
+name = """Chef des démons sanglants"""
+
+[[slot]]
+id = 43010800
+name = """Homme-dragon ancien"""
+
+[[slot]]
+id = 1033420800
+name = """Alecto, meneuse des Couteaux noirs"""
+
+[[slot]]
+id = 1033430800
+name = """Avatar de l'Arbre-Monde"""
+
+[[slot]]
+id = 1033450800
+name = """Bols, chevalier de Caria"""
+
+[[slot]]
+id = 1034420800
+name = """Adula, dragon de pierre d'éclat"""
+
+[[slot]]
+id = 1034450800
+name = """Smarag, dragon de pierre d'éclat"""
+
+[[slot]]
+id = 1034480800
+name = """Spectre royal"""
+
+[[slot]]
+id = 1034500800
+name = """Adula, dragon de pierre d'éclat"""
+
+[[slot]]
+id = 1035420800
+name = """Tueur de Réprouvés"""
+
+[[slot]]
+id = 1035500800
+name = """Loretta, chevaleresse royale"""
+
+[[slot]]
+id = 1035530800
+name = """Dragon du magma"""
+
+[[slot]]
+id = 1036450340
+name = """Volatile funéraire"""
+
+[[slot]]
+id = 1036480340
+name = """Cavalier crépusculaire"""
+
+[[slot]]
+id = 1036500800
+name = """Seigneur d'onyx"""
+
+[[slot]]
+id = 1036540800
+name = """Créature stellaire adulte"""
+
+[[slot]]
+id = 1037420340
+name = """Rapace funeste"""
+
+[[slot]]
+id = 1037460800
+name = """Chasseur de perles cinéraires"""
+
+[[slot]]
+id = 1037510800
+name = """Lansseax le Dragon ancien"""
+
+[[slot]]
+id = 1037530800
+name = """Maggie, reine semi-humaine"""
+
+[[slot]]
+id = 1037540810
+name = """Esprit d'arbre ulcéreux"""
+
+[[slot]]
+id = 1038410800
+name = """Adan le Voleur du feu"""
+
+[[slot]]
+id = 1038480800
+name = """Avatar de l'Arbre-Monde"""
+
+[[slot]]
+id = 1038510800
+name = """Gilika, reine semi-humaine"""
+
+[[slot]]
+id = 1038520340
+name = """Nocher diaphane"""
+
+[[slot]]
+id = 1039430340
+name = """Cavalier crépusculaire"""
+
+[[slot]]
+id = 1039440800
+name = """Nocher diaphane"""
+
+[[slot]]
+id = 1039500800
+name = """Godefroy le Greffé"""
+
+[[slot]]
+id = 1039510800
+name = """Cavalier crépusculaire"""
+
+[[slot]]
+id = 1039540800
+name = """Elemer du Roncier"""
+
+[[slot]]
+id = 1040520800
+name = """Assassin des Couteaux noirs"""
+
+[[slot]]
+id = 1040530800
+name = """Noble sanglant"""
+
+[[slot]]
+id = 1041500800
+name = """Créature stellaire"""
+
+[[slot]]
+id = 1041510800
+name = """Sentinelle de l'Arbre"""
+
+[[slot]]
+id = 1041510801
+name = """Sentinelle de l'Arbre"""
+
+[[slot]]
+id = 1041520800
+name = """Lansseax le Dragon ancien"""
+
+[[slot]]
+id = 1041530800
+name = """Face de ver"""
+
+[[slot]]
+id = 1042330800
+name = """Ancien héros de Zamor"""
+
+[[slot]]
+id = 1042360800
+name = """Sentinelle de l'Arbre"""
+
+[[slot]]
+id = 1042370800
+name = """Chevalier du Creuset"""
+
+[[slot]]
+id = 1042380800
+name = """Rapace funeste"""
+
+[[slot]]
+id = 1042380850
+name = """Chasseur de perles cinéraires"""
+
+[[slot]]
+id = 1042550800
+name = """Apôtre sanctechair"""
+
+[[slot]]
+id = 1043300800
+name = """Chimère léonine"""
+
+[[slot]]
+id = 1043330800
+name = """Avatar de l'Arbre-Monde"""
+
+[[slot]]
+id = 1043360800
+name = """Agheel le dragon volant"""
+
+[[slot]]
+id = 1043370340
+name = """Cavalier crépusculaire"""
+
+[[slot]]
+id = 1043530800
+name = """Chasseur de perles cinéraires"""
+
+[[slot]]
+id = 1044320340
+name = """Rapace funeste"""
+
+[[slot]]
+id = 1044320342
+name = """Cavalier crépusculaire"""
+
+[[slot]]
+id = 1044350800
+name = """Darriwil, Chevalier-limier"""
+
+[[slot]]
+id = 1044360800
+name = """Tête de citrouille démente"""
+
+[[slot]]
+id = 1044530800
+name = """Rapace funeste"""
+
+[[slot]]
+id = 1045390800
+name = """Nocher diaphane"""
+
+[[slot]]
+id = 1045520800
+name = """Sentinelle draconique de l'Arbre"""
+
+[[slot]]
+id = 1047400800
+name = """Avatar putride"""
+
+[[slot]]
+id = 1048370800
+name = """Ekzykes le Putréfié"""
+
+[[slot]]
+id = 1048400800
+name = """Tête de citrouille démente au marteau"""
+
+[[slot]]
+id = 1048400801
+name = """Tête de citrouille démente au fléau d'armes"""
+
+[[slot]]
+id = 1048410800
+name = """Chasseur de perles cinéraires"""
+
+[[slot]]
+id = 1048510800
+name = """Cavalier crépusculaire"""
+
+[[slot]]
+id = 1048570800
+name = """Volatile funéraire"""
+
+[[slot]]
+id = 1049370800
+name = """Cavalier crépusculaire"""
+
+[[slot]]
+id = 1049370850
+name = """Volatile funéraire"""
+
+[[slot]]
+id = 1049380800
+name = """Commandant O'Neil"""
+
+[[slot]]
+id = 1049390800
+name = """Moine nokrien"""
+
+[[slot]]
+id = 1049390801
+name = """Épéiste nokrienne"""
+
+[[slot]]
+id = 1049390850
+name = """Mage de bataille Hugues"""
+
+[[slot]]
+id = 1049520800
+name = """Adepte de la Lame d'ébène"""
+
+[[slot]]
+id = 1050560800
+name = """Theodorix le Grand ver"""
+
+[[slot]]
+id = 1050570800
+name = """Volatile funéraire"""
+
+[[slot]]
+id = 1050570850
+name = """Avatar putride"""
+
+[[slot]]
+id = 1051360800
+name = """Chevalier du Creuset"""
+
+[[slot]]
+id = 1051360801
+name = """Chimère léonine"""
+
+[[slot]]
+id = 1051400800
+name = """Avatar putride"""
+
+[[slot]]
+id = 1051430800
+name = """Adepte de la Lame d'ébène"""
+
+[[slot]]
+id = 1051570800
+name = """Commandant Niall"""
+
+[[slot]]
+id = 1052380800
+name = """Radahn le Fléau des astres"""
+
+[[slot]]
+id = 1052410800
+name = """Greyll le Dragon volant"""
+
+[[slot]]
+id = 1052410850
+name = """Cavalier crépusculaire"""
+
+[[slot]]
+id = 1052520800
+name = """Géant de feu (phase 2)"""
+
+[[slot]]
+id = 1052520801
+name = """Géant de feu (phase 1)"""
+
+[[slot]]
+id = 1052560800
+name = """Avatar de l'Arbre-Monde"""
+
+[[slot]]
+id = 1053560800
+name = """Vyke, chevalier de la Table ronde"""
+
+[[slot]]
+id = 1054560800
+name = """Borealis la Brume glaciale"""
+
+[[slot]]
+id = 1248550800
+name = """Cavalier crépusculaire au glaive"""
+
+[[slot]]
+id = 1248550801
+name = """Cavalier crépusculaire au fléau"""
+
+[[slot]]
+id = 2044450800
+name = """Romina, sainte du bourgeon"""
+
+[[slot]]
+id = 2044470800
+name = """Rugalea, grand ours écarlate"""
+
+[[slot]]
+id = 2045440800
+name = """Dragon de flammes spectrales"""
+
+[[slot]]
+id = 2046380800
+name = """Danseuse de Ranah"""
+
+[[slot]]
+id = 2046400800
+name = """Marigga, reine semi-humaine"""
+
+[[slot]]
+id = 2046410800
+name = """Chevalier de la Geôle Solitaire"""
+
+[[slot]]
+id = 2046450800
+name = """Ours écarlate"""
+
+[[slot]]
+id = 2046460800
+name = """Lion dansant de la bête divine"""
+
+[[slot]]
+id = 2047390800
+name = """Volatile funéraire"""
+
+[[slot]]
+id = 2047450800
+name = """Garrew, chevalier Noir"""
+
+[[slot]]
+id = 2048380850
+name = """Dragon de flammes spectrales"""
+
+[[slot]]
+id = 2048440800
+name = """Rellana, chevaleresse des Lunes jumelles"""
+
+[[slot]]
+id = 2049410800
+name = """Dragon du Pic déchiqueté"""
+
+[[slot]]
+id = 2049430800
+name = """Dragon de flammes spectrales"""
+
+[[slot]]
+id = 2049430850
+name = """Edredd, chevalier Noir"""
+
+[[slot]]
+id = 2049440710
+name = """Dane Mortefeuille"""
+
+[[slot]]
+id = 2049450800
+name = """Ralva, grand ours écarlate"""
+
+[[slot]]
+id = 2049480800
+name = """Commandant Gaïus"""
+
+[[slot]]
+id = 2050470800
+name = """Sentinelle de l'Arbre"""
+
+[[slot]]
+id = 2050480800
+name = """Avatar de l'Arbre-Occulte"""
+
+[[slot]]
+id = 2050480860
+name = """Sentinelle de l'Arbre"""
+
+[[slot]]
+id = 2051440800
+name = """Rakshasa"""
+
+[[slot]]
+id = 2051450720
+name = """Comte Ymir, mère des Doigts"""
+
+[[slot]]
+id = 2052400800
+name = """Dragon du Pic déchiqueté"""
+
+[[slot]]
+id = 2052430800
+name = """Jori, inquisiteur en chef"""
+
+[[slot]]
+id = 2052480800
+name = """Créature stellaire"""
+
+[[slot]]
+id = 2054390800
+name = """Bayle l'Effroyable"""
+
+[[slot]]
+id = 2054390850
+name = """Senessax, Dragon ancien"""
+

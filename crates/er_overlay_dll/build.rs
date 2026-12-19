@@ -59,7 +59,7 @@ fn main() {
             let lang = entry.file_name().to_string_lossy().into_owned();
             let dest_dir = out_dir.join("tables").join(&lang);
             let mut dest_created = false;
-            for table in ["bosses.toml", "checks.toml"] {
+            for table in ["bosses.toml", "boss_slots.toml", "checks.toml"] {
                 let src = entry.path().join(table);
                 if !src.is_file() {
                     continue;

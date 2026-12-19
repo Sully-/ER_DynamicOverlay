@@ -324,7 +324,12 @@ The boss panel (`F7`) tracks **arenas**: each line is ticked by the arena's defe
 **Good to know**
 
 - The panel never tells you where a boss is — only whether you killed it. A boss moved out of its own arena is tinted light blue.
-- Without `regulation_path`, or without a `map\mapstudio` folder (item randomizer only), every arena keeps its own boss: the panel is then a plain boss checklist sorted by name (`[vanilla]`).
+- **Multi-boss companions** (Cleanrot Sickle, Watchdog Scepter, Putrid Crystalian Ringblade/Staff, etc.) count as distinct bosses. They tick with the defeat flag of the fight that currently hosts them, including when the duo moved to another arena. Compatible with the randomizer option **“Swap bosses between multi-boss fights”**: a reshuffled companion shows under its real name. If a solo boss replaces a multi-boss fight, the missing companion is not listed.
+- F7 stays one line **per arena**; F10 lists **characters** (primary + companions that are present).
+- Each **phase** of a multi-phase boss is its own row, because the randomizer places phases independently (Rennala's first phase can sit in one arena and her second in another). A boss placed in the first-phase slot of a fight ticks once the whole fight is won: the game keeps no lasting flag for the first phase alone. Phases that share a name are labelled `(phase 1)` / `(phase 2)` (Rennala, Fire Giant).
+- The first Adula (Ranni's Rise) and Lansseax (Altus Plateau) encounters copy the real fight's boss, so F10 omits those slots and does not count that boss twice.
+- To **remove bosses from F10**, edit `tables/<lang>/boss_slots.toml` and delete the `[[slot]]` block (hot-reloaded). The row disappears — no empty line left behind.
+- Without `regulation_path`, or without a `map\mapstudio` folder (item randomizer only), every arena keeps its own boss: the panel is then a plain boss checklist sorted by name (`[vanilla]`), including vanilla companions. With the enemy randomizer, always set `regulation_path`: otherwise F10 cannot know who sits in each arena (killing Jori in the Mad Pumpkin Head Duo arena would tick both Pumpkin Heads).
 - **Header stuck on `[vanilla]` with the enemy randomizer?** Check that `map\mapstudio` sits next to the `regulation.bin` you pointed at, and read `logs/er_checks_extractor.log`.
 
 ## Challenge mode
